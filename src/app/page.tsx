@@ -42,7 +42,6 @@ import {
   formatNumber,
   translateAuthError,
   translateOrderStatus,
-  buildWhatsAppUrl,
   openWhatsApp,
 } from '../lib/formatters';
 
@@ -53,23 +52,6 @@ export default function JeepLeeApp() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastCounter = useRef(1);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (variantModal) setVariantModal(null);
-      else if (selectedOrderDetail) setSelectedOrderDetail(null);
-      else if (accSheet) setAccSheet(null);
-      else if (authModalOpen) setAuthModalOpen(false);
-      else if (cartOpen) setCartOpen(false);
-      else if (menuStore) setMenuStore(null);
-      else if (zonesModalOpen) setZonesModalOpen(false);
-      else if (aboutModalOpen) setAboutModalOpen(false);
-      else if (guideModalUrl) setGuideModalUrl(null);
-      else if (drawerOpen) setDrawerOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
   const [splashHiding, setSplashHiding] = useState(false);
   const [splashRemoved, setSplashRemoved] = useState(false);
 
@@ -173,6 +155,35 @@ export default function JeepLeeApp() {
   const [accSheet, setAccSheet] = useState<null | 'orders' | 'addresses' | 'plus' | 'favorites' | 'editProfile'>(null);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [selectedOrderItems, setSelectedOrderItems] = useState<OrderItemRecord[]>([]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (variantProduct) setVariantProduct(null);
+      else if (selectedOrder) setSelectedOrder(null);
+      else if (accSheet) setAccSheet(null);
+      else if (authModalOpen) setAuthModalOpen(false);
+      else if (cartOpen) setCartOpen(false);
+      else if (activeStore) setActiveStore(null);
+      else if (pricesOpen) setPricesOpen(false);
+      else if (aboutOpen) setAboutOpen(false);
+      else if (guideModal) setGuideModal(null);
+      else if (drawerOpen) setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    variantProduct,
+    selectedOrder,
+    accSheet,
+    authModalOpen,
+    cartOpen,
+    activeStore,
+    pricesOpen,
+    aboutOpen,
+    guideModal,
+    drawerOpen,
+  ]);
   const [loadingOrderItems, setLoadingOrderItems] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const adTouchStartX = useRef<number | null>(null);
