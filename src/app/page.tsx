@@ -93,10 +93,26 @@ interface OrderRecord {
   id: string;
   order_ref: string;
   zone_name: string;
+  subtotal: number;
+  delivery_fee: number;
   total: number;
   status: string;
   payment_method: string;
+  address_text: string;
+  notes: string;
   created_at: string;
+}
+
+interface OrderItemRecord {
+  id: string;
+  store_id: string | null;
+  store_name: string;
+  product_id: string | null;
+  product_name: string;
+  variant_label: string;
+  unit_price: number;
+  qty: number;
+  line_total: number;
 }
 
 interface ToastItem {
@@ -243,11 +259,29 @@ export default function JeepLeeApp() {
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  const [accSheet, setAccSheet] = useState<null | 'orders' | 'addresses' | 'plus' | 'favorites' | 'editProfile'>(null);
+  const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+  const [selectedOrderItems, setSelectedOrderItems] = useState<OrderItemRecord[]>([]);
+  const [loadingOrderItems, setLoadingOrderItems] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const adTouchStartX = useRef<number | null>(null);
+
+  // Edit Profile State
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editZoneId, setEditZoneId] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   // New Address State
   const [newAddrLabel, setNewAddrLabel] = useState('المنزل');
   const [newAddrZoneId, setNewAddrZoneId] = useState('');
   const [newAddrText, setNewAddrText] = useState('');
+  const [newAddrGps, setNewAddrGps] = useState<{ lat: number; lng: number } | null>(null);
 
   function showToast(text: string) {
     const id = toastCounter.current++;
@@ -264,6 +298,8 @@ export default function JeepLeeApp() {
       if (savedCart) setCart(JSON.parse(savedCart));
       const savedPlus = localStorage.getItem('jeeplee_plus_member_v2');
       if (savedPlus) setPlusMember(JSON.parse(savedPlus));
+      const savedFavs = localStorage.getItem('jeeplee_favorites_v1');
+      if (savedFavs) setFavorites(JSON.parse(savedFavs));
     } catch {
       // ignore storage errors
     }
@@ -361,12 +397,15 @@ export default function JeepLeeApp() {
     const [profRes, addrRes, ordRes] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
       supabase.from('addresses').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
-      supabase.from('orders').select('id,order_ref,zone_name,total,status,payment_method,created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(20),
+      supabase.from('orders').select('id,order_ref,zone_name,subtotal,delivery_fee,total,status,payment_method,address_text,notes,created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(30),
     ]);
 
     if (profRes.data) {
       const p = profRes.data as UserProfile;
       setProfile(p);
+      setEditName(p.full_name || '');
+      setEditPhone(p.phone || '');
+      setEditZoneId(p.default_zone_id || '');
       if (p.full_name) {
         setCheckoutName((prev) => prev || p.full_name);
         setSpecialName((prev) => prev || p.full_name);
@@ -730,7 +769,7 @@ export default function JeepLeeApp() {
     }
   }
 
-  // Plus+ code activation via Supabase
+  // Plus+ code activation via Supabase + Google Sheets fallback
   async function activateHomePlus() {
     const code = plusCodeInput.trim();
     if (!code) {
@@ -740,26 +779,46 @@ export default function JeepLeeApp() {
     setPlusError('');
     setPlusChecking(true);
     try {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('profiles')
         .select('full_name, plus_code, plus_balance, plus_expires_at')
-        .eq('plus_code', code)
+        .ilike('plus_code', code)
         .maybeSingle();
 
-      if (error || !data) {
-        setPlusError('لم يتم العثور على هذا الكود. تأكد من كتابته بشكل صحيح أو اشترك عبر واتساب.');
+      if (data) {
+        const mem = {
+          name: data.full_name || 'مشترك بلس',
+          code: data.plus_code || code,
+          balance: Number(data.plus_balance || 0),
+          expiresAt: data.plus_expires_at || '-',
+        };
+        setPlusMember(mem);
+        setCheckoutPayment('plus');
+        localStorage.setItem('jeeplee_plus_member_v2', JSON.stringify(mem));
+        showToast('تم تفعيل عضوية جيب لي بلس+ بنجاح 👑');
         return;
       }
-      const mem = {
-        name: data.full_name || 'مشترك بلس',
-        code: data.plus_code || code,
-        balance: Number(data.plus_balance || 0),
-        expiresAt: data.plus_expires_at || '-',
-      };
-      setPlusMember(mem);
-      setCheckoutPayment('plus');
-      localStorage.setItem('jeeplee_plus_member_v2', JSON.stringify(mem));
-      showToast('تم تفعيل عضوية جيب لي بلس+ بنجاح 👑');
+
+      // Fallback to Google Sheets VIP script for existing Plus+ codes
+      const sheetUrl = 'https://script.google.com/macros/s/AKfycbzVDUcFNJX0bHmPUDvyyRxNWkrNpj3bsbp_G1pOmkGJq9tc9oR6dEQdAZHXDJ70IU3qqA/exec';
+      const resp = await fetch(`${sheetUrl}?action=checkVip&code=${encodeURIComponent(code)}`);
+      const json = await resp.json();
+      if (json && (json.ok || json.found) && json.subscriber) {
+        const sub = json.subscriber;
+        const mem = {
+          name: sub.name || 'مشترك بلس',
+          code: sub.code || code,
+          balance: Number(sub.balance || 0),
+          expiresAt: sub.expiry || '-',
+        };
+        setPlusMember(mem);
+        setCheckoutPayment('plus');
+        localStorage.setItem('jeeplee_plus_member_v2', JSON.stringify(mem));
+        showToast('تم تفعيل عضوية جيب لي بلس+ بنجاح 👑');
+        return;
+      }
+
+      setPlusError('لم يتم العثور على هذا الكود. تأكد من كتابته بشكل صحيح أو اشترك عبر واتساب.');
     } catch {
       setPlusError('تعذر التحقق من الكود حالياً.');
     } finally {
@@ -773,6 +832,163 @@ export default function JeepLeeApp() {
     localStorage.removeItem('jeeplee_plus_member_v2');
     if (checkoutPayment === 'plus') setCheckoutPayment('cash');
     showToast('تم إلغاء ربط كود بلس+ من هذا الجهاز');
+  }
+
+  // Realtime order updates for logged-in user
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`orders-user-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const updated = payload.new as OrderRecord;
+          setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)));
+          if (selectedOrder && selectedOrder.id === updated.id) {
+            setSelectedOrder((prev) => (prev ? { ...prev, ...updated } : prev));
+          }
+          showToast(`تحديث حالة الطلب ${updated.order_ref}: ${translateOrderStatus(updated.status)}`);
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
+  function toggleFavorite(storeId: string) {
+    setFavorites((prev) => {
+      const exists = prev.includes(storeId);
+      const next = exists ? prev.filter((id) => id !== storeId) : [...prev, storeId];
+      try {
+        localStorage.setItem('jeeplee_favorites_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      showToast(exists ? 'تمت الإزالة من المفضلة' : 'تمت الإضافة إلى المفضلة ❤️');
+      return next;
+    });
+  }
+
+  async function openOrderDetails(ord: OrderRecord) {
+    setSelectedOrder(ord);
+    setSelectedOrderItems([]);
+    setLoadingOrderItems(true);
+    try {
+      const { data } = await supabase.from('order_items').select('*').eq('order_id', ord.id);
+      if (data) setSelectedOrderItems(data as OrderItemRecord[]);
+    } finally {
+      setLoadingOrderItems(false);
+    }
+  }
+
+  function reorderFromPast() {
+    if (selectedOrderItems.length === 0) {
+      showToast('لا توجد أصناف قابلة لإعادة الطلب في هذا الطلب');
+      return;
+    }
+    const rebuilt: CartItem[] = selectedOrderItems.map((it) => ({
+      key: `${it.product_id || it.product_name}__${it.variant_label || ''}`,
+      storeId: it.store_id || '',
+      storeName: it.store_name,
+      productId: it.product_id || '',
+      name: it.product_name,
+      variantLabel: it.variant_label || '',
+      unitPrice: Number(it.unit_price),
+      qty: it.qty,
+    }));
+    setCart(rebuilt);
+    setSelectedOrder(null);
+    setAccSheet(null);
+    setCartOpen(true);
+    showToast('تمت إعادة تعبئة السلة بنفس طلبك السابق 🛒');
+  }
+
+  async function handleForgotPassword() {
+    setAuthError('');
+    setAuthSuccess('');
+    if (!authEmail.trim()) {
+      setAuthError('يرجى إدخال بريدك الإلكتروني لإرسال رابط الاستعادة.');
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(authEmail.trim());
+      if (error) {
+        setAuthError(translateAuthError(error.message));
+      } else {
+        setAuthSuccess('تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني.');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleSaveProfile() {
+    if (!userId) return;
+    if (!editName.trim()) {
+      showToast('يرجى إدخال الاسم الكامل');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: editName.trim(),
+          phone: editPhone.trim() || null,
+          default_zone_id: editZoneId || null,
+        })
+        .eq('id', userId);
+      if (error) throw error;
+
+      if (newPassword.trim()) {
+        if (newPassword.trim().length < 6) {
+          showToast('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل');
+          setSavingProfile(false);
+          return;
+        }
+        const { error: passErr } = await supabase.auth.updateUser({ password: newPassword.trim() });
+        if (passErr) {
+          showToast(translateAuthError(passErr.message));
+          setSavingProfile(false);
+          return;
+        }
+        setNewPassword('');
+      }
+
+      await loadUserData(userId);
+      setAccSheet(null);
+      showToast('تم تحديث بيانات حسابك بنجاح ✅');
+    } catch {
+      showToast('تعذر حفظ التعديلات، يرجى المحاولة مجدداً');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function deleteSavedAddress(addrId: string) {
+    if (!userId) return;
+    await supabase.from('addresses').delete().eq('id', addrId);
+    loadUserData(userId);
+    showToast('تم حذف العنوان');
+  }
+
+  function captureAddressGps() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      showToast('المتصفح لا يدعم تحديد الموقع GPS');
+      return;
+    }
+    showToast('جاري تحديد الموقع...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setNewAddrGps({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        if (!newAddrText.trim()) setNewAddrText('موقعي المحدد عبر GPS');
+        showToast('تم التقاط الإحداثيات بنجاح 📍');
+      },
+      () => showToast('تعذر تحديد الموقع تلقائياً')
+    );
   }
 
   // Auth handlers with strict Arabic validation
@@ -791,6 +1007,7 @@ export default function JeepLeeApp() {
       if (error) {
         setAuthError(translateAuthError(error.message));
       } else {
+        setAuthModalOpen(false);
         showToast('تم تسجيل الدخول بنجاح');
       }
     } finally {
@@ -832,6 +1049,7 @@ export default function JeepLeeApp() {
           full_name: authFullName.trim(),
           phone: authPhone.trim() || null,
         });
+        setAuthModalOpen(false);
         showToast('تم إنشاء حسابك بنجاح 🎉');
       }
     } finally {
@@ -855,6 +1073,8 @@ export default function JeepLeeApp() {
       label: newAddrLabel.trim() || 'المنزل',
       zone_id: newAddrZoneId || null,
       address_text: newAddrText.trim(),
+      lat: newAddrGps?.lat ?? null,
+      lng: newAddrGps?.lng ?? null,
     });
     if (error) {
       showToast('تعذر حفظ العنوان');
@@ -937,7 +1157,7 @@ export default function JeepLeeApp() {
         <div className="container nav-inner">
           <div className="brand-box" onClick={() => switchTab('restaurants')} title="شركة جيب لي للتوصيل">
             <div className="brand-logo-wrap" id="navLogoContainer">
-              <img src="/assets/logo-main.webp" alt="شعار شركة جيب لي" />
+              <img src="/assets/app-icon.webp" alt="شعار شركة جيب لي" style={{ borderRadius: "10px" }} />
             </div>
             <div className="brand-text">
               <h1>شركة جيب لي للتوصيل</h1>
@@ -975,20 +1195,39 @@ export default function JeepLeeApp() {
           {banners.length > 0 && (
             <section className="ad-slider-section top-featured-ad" id="adSliderSection" style={{ margin: '12px 0 6px' }}>
               <div className="container">
-                <div className="ad-slider-wrap">
+                <div
+                  className="ad-slider-wrap"
+                  onTouchStart={(e) => {
+                    adTouchStartX.current = e.touches[0].clientX;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (adTouchStartX.current === null || banners.length <= 1) return;
+                    const diff = e.changedTouches[0].clientX - adTouchStartX.current;
+                    adTouchStartX.current = null;
+                    if (Math.abs(diff) > 35) {
+                      if (diff < 0) setAdIndex((prev) => (prev + 1) % banners.length);
+                      else setAdIndex((prev) => (prev - 1 + banners.length) % banners.length);
+                    }
+                  }}
+                >
                   <div
                     className="ad-track"
                     id="adSliderTrack"
-                    style={{ transform: `translateX(${adIndex * 100}%)` }}
+                    style={{ transform: `translateX(-${adIndex * 100}%)` }}
                   >
                     {banners.map((ad) => (
-                      <div key={ad.id} className="ad-slide" onClick={() => handleAdClick(ad)}>
+                      <div
+                        key={ad.id}
+                        className={`ad-slide ${ad.image_url ? 'is-image' : ''}`}
+                        onClick={() => handleAdClick(ad)}
+                      >
                         {ad.image_url ? (
-                          <div className="ad-image-card">
-                            <img src={ad.image_url} alt={ad.title} />
-                          </div>
+                          <>
+                            <img className="ad-full-img" src={ad.image_url} alt={ad.title} />
+                            {ad.cta_text && <span className="ad-img-pill">{ad.cta_text}</span>}
+                          </>
                         ) : (
-                          <div className="ad-text-card">
+                          <div className="ad-text-card" style={{ width: '100%' }}>
                             <div className="ad-text-inner">
                               {ad.badge && <span className="ad-badge">{ad.badge}</span>}
                               <h3>{ad.title}</h3>
@@ -1349,6 +1588,17 @@ export default function JeepLeeApp() {
                     role="button"
                     tabIndex={0}
                   >
+                    <button
+                      type="button"
+                      className={`jl-fav-btn ${favorites.includes(store.id) ? 'active' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFavorite(store.id);
+                      }}
+                      aria-label="إضافة للمفضلة"
+                    >
+                      {favorites.includes(store.id) ? '❤️' : '🤍'}
+                    </button>
                     <div className="rest-logo">
                       <img src={resolveStoreLogo(store)} alt={store.name} loading="lazy" />
                     </div>
@@ -1554,175 +1804,866 @@ export default function JeepLeeApp() {
         </section>
       )}
 
-      {/* ==================== تبويب حسابي وطلباتي ==================== */}
+      {/* ==================== تبويب حسابي المتقدم (تصميم التطبيقات العالمية) ==================== */}
       {activeTab === 'account' && (
-        <section className="container" style={{ marginTop: '18px' }}>
-          <div className="jl-finance-card">
-            <h2 style={{ margin: '0 0 12px', fontSize: '20px', color: '#fff' }}>👤 حسابي وباقة بلس+</h2>
-
-            {!userId ? (
-              <div className="jl-account-box">
-                <p style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '12px', lineHeight: 1.6 }}>
-                  سجّل دخولك أو أنشئ حساباً جديداً لحفظ عناوينك ومتابعة طلباتك ورصيد باقة بلس+.
-                </p>
-                <input
-                  type="text"
-                  className="jl-account-input"
-                  placeholder="الاسم الكامل (للتسجيل الجديد)"
-                  value={authFullName}
-                  onChange={(e) => setAuthFullName(e.target.value)}
-                />
-                <input
-                  type="tel"
-                  className="jl-account-input"
-                  placeholder="رقم الجوال (للتسجيل الجديد)"
-                  value={authPhone}
-                  onChange={(e) => setAuthPhone(e.target.value)}
-                />
-                <input
-                  type="email"
-                  className="jl-account-input"
-                  placeholder="البريد الإلكتروني *"
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                />
-                <input
-                  type="password"
-                  className="jl-account-input"
-                  placeholder="كلمة المرور (6 أحرف فأكثر) *"
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                />
-                {authError && (
-                  <p style={{ color: '#FCA5A5', fontSize: '13px', marginBottom: '10px', fontWeight: 700 }}>
-                    ⚠️ {authError}
+        <section className="container" style={{ marginTop: '16px' }}>
+          {!userId ? (
+            <>
+              <div className="jl-acc-hero" style={{ flexDirection: 'column', textAlign: 'center', padding: '24px 18px' }}>
+                <div className="jl-acc-avatar" style={{ width: '68px', height: '68px', fontSize: '28px', borderRadius: '22px' }}>
+                  👑
+                </div>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#fff' }}>
+                    حسابك في جيب لي
+                  </h2>
+                  <p style={{ margin: '6px 0 14px', fontSize: '13px', color: 'var(--muted)', lineHeight: 1.6 }}>
+                    سجّل دخولك لتتبع طلباتك لحظة بلحظة، إعادة الطلب بضغطة زر، حفظ عناوينك، وإدارة رصيد جيب لي بلس+.
                   </p>
-                )}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ justifyContent: 'center', padding: '12px' }}
+                      onClick={() => {
+                        setAuthMode('login');
+                        setAuthError('');
+                        setAuthSuccess('');
+                        setAuthModalOpen(true);
+                      }}
+                    >
+                      تسجيل الدخول
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline-light"
+                      style={{ justifyContent: 'center', padding: '12px' }}
+                      onClick={() => {
+                        setAuthMode('signup');
+                        setAuthError('');
+                        setAuthSuccess('');
+                        setAuthModalOpen(true);
+                      }}
+                    >
+                      حساب جديد
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="jl-hub-group-title">الوصول السريع</div>
+              <div className="jl-hub-group">
+                <button type="button" className="jl-hub-row" onClick={() => setAccSheet('favorites')}>
+                  <div className="jl-hub-icon red">❤️</div>
+                  <div className="jl-hub-text">
+                    <strong>المتاجر المفضلة</strong>
+                    <small>مطاعمك ومتاجرك التي قمت بحفظها</small>
+                  </div>
+                  <span className="jl-hub-badge">{favorites.length}</span>
+                </button>
+                <button type="button" className="jl-hub-row" onClick={() => setPricesOpen(true)}>
+                  <div className="jl-hub-icon gold">📍</div>
+                  <div className="jl-hub-text">
+                    <strong>أسعار التوصيل والمناطق</strong>
+                    <small>التعرفة الرسمية لـ {zones.length || 12} منطقة</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)' }}>‹</span>
+                </button>
+                <button
+                  type="button"
+                  className="jl-hub-row"
+                  onClick={() => setGuideModal({ title: '👑 دليل باقة جيب لي بلس+', url: '/guides/jeeplee-plus.html' })}
+                >
+                  <div className="jl-hub-icon gold">👑</div>
+                  <div className="jl-hub-text">
+                    <strong>تعرّف على باقة جيب لي بلس+</strong>
+                    <small>وفّر 6,000 ريال شهرياً مع أولوية التوصيل</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)' }}>‹</span>
+                </button>
+                <button
+                  type="button"
+                  className="jl-hub-row"
+                  onClick={() => window.open(`https://wa.me/${SITE_DEFAULTS.whatsappOrders}`, '_blank')}
+                >
+                  <div className="jl-hub-icon green">💬</div>
+                  <div className="jl-hub-text">
+                    <strong>الدعم الفني وخدمة العملاء</strong>
+                    <small>تواصل مباشر عبر واتساب</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)' }}>‹</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* بطاقة الملف الشخصي */}
+              <div className="jl-acc-hero">
+                <div className="jl-acc-avatar">
+                  {(profile?.full_name || userEmail || 'ج').trim().charAt(0).toUpperCase()}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#fff' }}>
+                      {profile?.full_name || 'عميل جيب لي'}
+                    </h2>
+                    {plusMember && (
+                      <span className="jl-status-pill" style={{ background: 'rgba(251, 191, 36, 0.2)', color: '#fbbf24' }}>
+                        👑 بلس+
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '3px' }}>
+                    {profile?.phone || userEmail}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cat-pill"
+                  onClick={() => setAccSheet('editProfile')}
+                >
+                  ✏️ تعديل
+                </button>
+              </div>
+
+              {/* شريط الإحصائيات */}
+              <div className="jl-acc-stats">
+                <div className="jl-acc-stat-card" onClick={() => setAccSheet('orders')} style={{ cursor: 'pointer' }}>
+                  <strong>{orders.length}</strong>
+                  <span>طلباتي</span>
+                </div>
+                <div className="jl-acc-stat-card" onClick={() => setAccSheet('plus')} style={{ cursor: 'pointer' }}>
+                  <strong style={{ color: '#fbbf24' }}>
+                    {formatNumber(plusMember?.balance ?? Number(profile?.plus_balance || 0))}
+                  </strong>
+                  <span>رصيد بلس (ر)</span>
+                </div>
+                <div className="jl-acc-stat-card" onClick={() => setAccSheet('addresses')} style={{ cursor: 'pointer' }}>
+                  <strong>{addresses.length}</strong>
+                  <span>العناوين</span>
+                </div>
+              </div>
+
+              {/* قائمة الحساب المتطورة */}
+              <div className="jl-hub-group-title">الطلبات والخدمات</div>
+              <div className="jl-hub-group">
+                <button type="button" className="jl-hub-row" onClick={() => setAccSheet('orders')}>
+                  <div className="jl-hub-icon red">🧾</div>
+                  <div className="jl-hub-text">
+                    <strong>طلباتي وتتبع التوصيل</strong>
+                    <small>متابعة حالة الطلب وإعادة الطلب بضغطة زر</small>
+                  </div>
+                  <span className="jl-hub-badge">{orders.length}</span>
+                </button>
+                <button type="button" className="jl-hub-row" onClick={() => setAccSheet('addresses')}>
+                  <div className="jl-hub-icon green">📍</div>
+                  <div className="jl-hub-text">
+                    <strong>عناويني المحفوظة</strong>
+                    <small>إدارة مواقع التوصيل وإحداثيات GPS</small>
+                  </div>
+                  <span className="jl-hub-badge">{addresses.length}</span>
+                </button>
+                <button type="button" className="jl-hub-row" onClick={() => setAccSheet('plus')}>
+                  <div className="jl-hub-icon gold">👑</div>
+                  <div className="jl-hub-text">
+                    <strong>محفظة جيب لي بلس+</strong>
+                    <small>{plusMember ? `الرصيد: ${formatNumber(plusMember.balance)} ريال` : 'اشترك ووفّر 6,000 ريال'}</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)' }}>‹</span>
+                </button>
+                <button type="button" className="jl-hub-row" onClick={() => setAccSheet('favorites')}>
+                  <div className="jl-hub-icon red">❤️</div>
+                  <div className="jl-hub-text">
+                    <strong>المتاجر المفضلة</strong>
+                    <small>وصول سريع لمطاعمك ومتاجرك</small>
+                  </div>
+                  <span className="jl-hub-badge">{favorites.length}</span>
+                </button>
+              </div>
+
+              <div className="jl-hub-group-title">إعدادات الحساب والدعم</div>
+              <div className="jl-hub-group">
+                <button type="button" className="jl-hub-row" onClick={() => setAccSheet('editProfile')}>
+                  <div className="jl-hub-icon">👤</div>
+                  <div className="jl-hub-text">
+                    <strong>الملف الشخصي والأمان</strong>
+                    <small>تعديل الاسم، الجوال، وكلمة المرور</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)' }}>‹</span>
+                </button>
+                <button
+                  type="button"
+                  className="jl-hub-row"
+                  onClick={() => window.open(`https://wa.me/${SITE_DEFAULTS.whatsappOrders}`, '_blank')}
+                >
+                  <div className="jl-hub-icon green">💬</div>
+                  <div className="jl-hub-text">
+                    <strong>الدعم الفني عبر واتساب</strong>
+                    <small>مساعدة فورية حول الطلبات والحساب</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)' }}>‹</span>
+                </button>
+                <button type="button" className="jl-hub-row" onClick={handleSignOut}>
+                  <div className="jl-hub-icon red">🚪</div>
+                  <div className="jl-hub-text">
+                    <strong style={{ color: '#FCA5A5' }}>تسجيل الخروج</strong>
+                    <small>الخروج من حسابك على هذا الجهاز</small>
+                  </div>
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* ==================== نافذة تسجيل الدخول / حساب جديد / استعادة كلمة المرور ==================== */}
+      {authModalOpen && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 275 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAuthModalOpen(false);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '440px' }}>
+            <div className="modal-header">
+              <h3>
+                {authMode === 'login'
+                  ? '🔐 تسجيل الدخول'
+                  : authMode === 'signup'
+                  ? '✨ إنشاء حساب جديد'
+                  : '🔑 استعادة كلمة المرور'}
+              </h3>
+              <button type="button" className="btn-close" onClick={() => setAuthModalOpen(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {authMode !== 'forgot' && (
+                <div className="jl-acc-segmented">
                   <button
                     type="button"
-                    className="btn-primary"
-                    style={{ padding: '12px', justifyContent: 'center' }}
-                    disabled={authLoading}
-                    onClick={handleSignIn}
+                    className={`jl-acc-seg-btn ${authMode === 'login' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthMode('login');
+                      setAuthError('');
+                      setAuthSuccess('');
+                    }}
                   >
-                    {authLoading ? 'جاري...' : 'دخول'}
+                    تسجيل الدخول
                   </button>
                   <button
                     type="button"
-                    className="btn-outline-light"
-                    style={{ padding: '12px', justifyContent: 'center' }}
-                    disabled={authLoading}
-                    onClick={handleSignUp}
+                    className={`jl-acc-seg-btn ${authMode === 'signup' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthMode('signup');
+                      setAuthError('');
+                      setAuthSuccess('');
+                    }}
                   >
                     حساب جديد
                   </button>
                 </div>
-              </div>
-            ) : (
-              <>
-                <div className="jl-account-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-                  <div>
-                    <strong style={{ color: '#fff', fontSize: '16px', display: 'block' }}>
-                      {profile?.full_name || 'عميل جيب لي'}
-                    </strong>
-                    <span style={{ color: 'var(--muted)', fontSize: '12px' }}>
-                      {userEmail} {profile?.phone ? `• ${profile.phone}` : ''}
-                    </span>
-                  </div>
-                  <button type="button" className="btn-plus-out" onClick={handleSignOut}>
-                    خروج
-                  </button>
-                </div>
+              )}
 
-                {/* العناوين المحفوظة */}
-                <div className="jl-account-box">
-                  <strong style={{ color: '#fbbf24', fontSize: '14px', display: 'block', marginBottom: '8px' }}>
-                    📍 العناوين المحفوظة
-                  </strong>
-                  {addresses.length === 0 ? (
-                    <p style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '10px' }}>لا توجد عناوين محفوظة بعد.</p>
-                  ) : (
-                    addresses.map((a) => (
-                      <div key={a.id} className="jl-order-history-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <strong style={{ color: '#fff', fontSize: '13px' }}>{a.label}</strong>
-                          <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{a.address_text}</div>
-                        </div>
-                        <button
-                          type="button"
-                          className="cat-pill"
-                          onClick={() => {
-                            if (a.zone_id) setCheckoutZoneId(a.zone_id);
-                            setCheckoutAddress(a.address_text);
-                            showToast(`تم اختيار عنوان ${a.label} للسلة`);
-                          }}
-                        >
-                          استخدام
-                        </button>
-                      </div>
-                    ))
-                  )}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}>
+              {authMode === 'signup' && (
+                <>
+                  <div className="jl-input-group">
+                    <span className="jl-input-icon">👤</span>
                     <input
                       type="text"
-                      className="jl-account-input"
-                      placeholder="اسم العنوان (المنزل، العمل)"
-                      value={newAddrLabel}
-                      onChange={(e) => setNewAddrLabel(e.target.value)}
+                      className="jl-input-field"
+                      placeholder="الاسم الكامل *"
+                      value={authFullName}
+                      onChange={(e) => setAuthFullName(e.target.value)}
                     />
-                    <select
-                      className="jl-account-input"
-                      value={newAddrZoneId}
-                      onChange={(e) => setNewAddrZoneId(e.target.value)}
-                    >
-                      {zones.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.name}
-                        </option>
-                      ))}
-                    </select>
                   </div>
+                  <div className="jl-input-group">
+                    <span className="jl-input-icon">📱</span>
+                    <input
+                      type="tel"
+                      className="jl-input-field"
+                      placeholder="رقم الجوال (77xxxxxxx)"
+                      value={authPhone}
+                      onChange={(e) => setAuthPhone(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="jl-input-group">
+                <span className="jl-input-icon">✉️</span>
+                <input
+                  type="email"
+                  className="jl-input-field"
+                  placeholder="البريد الإلكتروني *"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                />
+              </div>
+
+              {authMode !== 'forgot' && (
+                <div className="jl-input-group">
+                  <span className="jl-input-icon">🔒</span>
+                  <input
+                    type={showPass ? 'text' : 'password'}
+                    className="jl-input-field"
+                    style={{ paddingLeft: '44px' }}
+                    placeholder="كلمة المرور *"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        if (authMode === 'login') handleSignIn();
+                        else handleSignUp();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="jl-pass-toggle"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label="إظهار كلمة المرور"
+                  >
+                    {showPass ? '🙈' : '👁️'}
+                  </button>
+                </div>
+              )}
+
+              {authMode === 'login' && (
+                <div style={{ textAlign: 'left', marginBottom: '12px' }}>
+                  <button
+                    type="button"
+                    style={{ background: 'none', border: 'none', color: '#fbbf24', fontSize: '12.5px', cursor: 'pointer' }}
+                    onClick={() => {
+                      setAuthMode('forgot');
+                      setAuthError('');
+                      setAuthSuccess('');
+                    }}
+                  >
+                    نسيت كلمة المرور؟
+                  </button>
+                </div>
+              )}
+
+              {authError && (
+                <div
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    color: '#FCA5A5',
+                    borderRadius: '12px',
+                    padding: '10px 12px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    marginBottom: '12px',
+                  }}
+                >
+                  ⚠️ {authError}
+                </div>
+              )}
+
+              {authSuccess && (
+                <div
+                  style={{
+                    background: 'rgba(34, 197, 94, 0.14)',
+                    border: '1px solid rgba(34, 197, 94, 0.35)',
+                    color: '#4ADE80',
+                    borderRadius: '12px',
+                    padding: '10px 12px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    marginBottom: '12px',
+                  }}
+                >
+                  ✅ {authSuccess}
+                </div>
+              )}
+
+              {authMode === 'forgot' ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ width: '100%', padding: '13px', justifyContent: 'center' }}
+                    disabled={authLoading}
+                    onClick={handleForgotPassword}
+                  >
+                    {authLoading ? 'جاري الإرسال...' : 'إرسال رابط الاستعادة'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-outline-light"
+                    style={{ width: '100%', padding: '10px', marginTop: '8px', justifyContent: 'center' }}
+                    onClick={() => setAuthMode('login')}
+                  >
+                    العودة لتسجيل الدخول
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}
+                  disabled={authLoading}
+                  onClick={authMode === 'login' ? handleSignIn : handleSignUp}
+                >
+                  {authLoading
+                    ? 'جاري المعالجة...'
+                    : authMode === 'login'
+                    ? 'دخول إلى حسابي'
+                    : 'إنشاء الحساب الآن'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== نوافذ إدارة الحساب المتقدمة ==================== */}
+      {accSheet === 'orders' && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 265 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccSheet(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '500px' }}>
+            <div className="modal-header">
+              <h3>🧾 سجل طلباتي ({orders.length})</h3>
+              <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {orders.length === 0 ? (
+                <p style={{ textAlign: 'center', color: 'var(--muted)', padding: '24px' }}>
+                  لا توجد طلبات مسجلة بعد.
+                </p>
+              ) : (
+                orders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    className="jl-order-history-card"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => openOrderDetails(ord)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <strong style={{ color: '#fff', fontSize: '14.5px' }}>{ord.order_ref}</strong>
+                      <span className={`jl-status-pill ${ord.status === 'delivered' ? 'done' : ''}`}>
+                        {translateOrderStatus(ord.status)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>📍 {ord.zone_name || 'طلب توصيل'}</span>
+                      <strong style={{ color: '#4ADE80' }}>{formatNumber(Number(ord.total))} ريال ‹</strong>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== تفاصيل الطلب + التتبع + إعادة الطلب ==================== */}
+      {selectedOrder && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 280 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedOrder(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '500px' }}>
+            <div className="modal-header">
+              <h3>📦 تفاصيل الطلب {selectedOrder.order_ref}</h3>
+              <button type="button" className="btn-close" onClick={() => setSelectedOrder(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {/* شريط مراحل التوصيل */}
+              <div className="jl-stepper">
+                {[
+                  { key: 'pending', label: 'تم الاستلام', icon: '📝' },
+                  { key: 'confirmed', label: 'تم التأكيد', icon: '✅' },
+                  { key: 'on_the_way', label: 'في الطريق', icon: '🛵' },
+                  { key: 'delivered', label: 'تم التوصيل', icon: '🎉' },
+                ].map((step, idx) => {
+                  const orderRank: Record<string, number> = {
+                    pending: 0,
+                    confirmed: 1,
+                    preparing: 1,
+                    on_the_way: 2,
+                    delivered: 3,
+                  };
+                  const currentRank = orderRank[selectedOrder.status] ?? 0;
+                  const stateClass = idx < currentRank ? 'done' : idx === currentRank ? 'current' : '';
+                  return (
+                    <div key={step.key} className={`jl-step ${stateClass}`}>
+                      <span className="jl-step-dot">{step.icon}</span>
+                      {step.label}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="jl-account-box">
+                <strong style={{ color: '#fbbf24', fontSize: '13.5px', display: 'block', marginBottom: '8px' }}>
+                  الأصناف المطلوبة
+                </strong>
+                {loadingOrderItems ? (
+                  <p style={{ fontSize: '12.5px', color: 'var(--muted)' }}>جاري تحميل الأصناف...</p>
+                ) : selectedOrderItems.length === 0 ? (
+                  <p style={{ fontSize: '12.5px', color: 'var(--muted)' }}>
+                    {selectedOrder.notes || 'طلب خاص / غير مفصل'}
+                  </p>
+                ) : (
+                  selectedOrderItems.map((it) => (
+                    <div key={it.id} className="menu-item-row" style={{ padding: '8px 0' }}>
+                      <div>
+                        <strong style={{ color: '#fff', fontSize: '13.5px' }}>
+                          {it.product_name} {it.variant_label ? `(${it.variant_label})` : ''}
+                        </strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
+                          {it.store_name} × {it.qty}
+                        </div>
+                      </div>
+                      <strong style={{ color: '#4ADE80', fontSize: '13px' }}>{formatNumber(Number(it.line_total))} ريال</strong>
+                    </div>
+                  ))
+                )}
+                <div style={{ borderTop: '1px solid var(--border)', marginTop: '8px', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
+                  <span style={{ color: 'var(--muted)' }}>الإجمالي الكلي:</span>
+                  <strong style={{ color: '#4ADE80' }}>{formatNumber(Number(selectedOrder.total))} ريال</strong>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                {selectedOrderItems.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ justifyContent: 'center', padding: '12px' }}
+                    onClick={reorderFromPast}
+                  >
+                    🔄 إعادة الطلب
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-outline-light"
+                  style={{ justifyContent: 'center', padding: '12px', gridColumn: selectedOrderItems.length === 0 ? 'span 2' : undefined }}
+                  onClick={() =>
+                    window.open(
+                      `https://wa.me/${SITE_DEFAULTS.whatsappOrders}?text=${encodeURIComponent(
+                        `مرحباً جيب لي، أستفسر عن طلبي رقم ${selectedOrder.order_ref}`
+                      )}`,
+                      '_blank'
+                    )
+                  }
+                >
+                  💬 متابعة عبر واتساب
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== نافذة إدارة العناوين ==================== */}
+      {accSheet === 'addresses' && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 265 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccSheet(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '480px' }}>
+            <div className="modal-header">
+              <h3>📍 عناويني المحفوظة</h3>
+              <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {addresses.map((a) => (
+                <div key={a.id} className="jl-order-history-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <div>
+                    <strong style={{ color: '#fff', fontSize: '13.5px' }}>{a.label}</strong>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{a.address_text}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="cat-pill"
+                      onClick={() => {
+                        if (a.zone_id) setCheckoutZoneId(a.zone_id);
+                        setCheckoutAddress(a.address_text);
+                        if (a.lat && a.lng) setCheckoutGps({ lat: a.lat, lng: a.lng });
+                        setAccSheet(null);
+                        showToast(`تم اختيار عنوان ${a.label} للسلة`);
+                      }}
+                    >
+                      استخدام
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-plus-out"
+                      style={{ padding: '4px 9px' }}
+                      onClick={() => deleteSavedAddress(a.id)}
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              <div className="jl-account-box" style={{ marginTop: '12px' }}>
+                <strong style={{ color: '#fbbf24', fontSize: '13.5px', display: 'block', marginBottom: '8px' }}>
+                  + إضافة عنوان جديد
+                </strong>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <input
                     type="text"
                     className="jl-account-input"
+                    placeholder="التسمية (المنزل، العمل)"
+                    value={newAddrLabel}
+                    onChange={(e) => setNewAddrLabel(e.target.value)}
+                  />
+                  <select
+                    className="jl-account-input"
+                    value={newAddrZoneId}
+                    onChange={(e) => setNewAddrZoneId(e.target.value)}
+                  >
+                    {zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                  <input
+                    type="text"
+                    className="jl-account-input"
+                    style={{ marginBottom: 0, flex: 1 }}
                     placeholder="تفاصيل العنوان وأقرب معلم..."
                     value={newAddrText}
                     onChange={(e) => setNewAddrText(e.target.value)}
                   />
-                  <button type="button" className="btn-outline-light" style={{ width: '100%' }} onClick={handleSaveAddress}>
-                    + حفظ عنوان جديد
+                  <button
+                    type="button"
+                    className="btn-outline-light"
+                    style={{ padding: '0 12px', borderRadius: '12px' }}
+                    onClick={captureAddressGps}
+                  >
+                    📍 GPS
                   </button>
                 </div>
+                <button type="button" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} onClick={handleSaveAddress}>
+                  حفظ العنوان
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
-                {/* سجل الطلبات */}
+      {/* ==================== نافذة محفظة بلس+ ==================== */}
+      {accSheet === 'plus' && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 265 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccSheet(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '460px' }}>
+            <div className="modal-header">
+              <h3>👑 محفظة جيب لي بلس+</h3>
+              <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {plusMember ? (
                 <div className="jl-account-box">
-                  <strong style={{ color: '#fbbf24', fontSize: '14px', display: 'block', marginBottom: '8px' }}>
-                    🧾 طلباتي السابقة ({orders.length})
+                  <span className="plus-badge-active">✅ عضوية بلس مفعّلة</span>
+                  <h4 style={{ margin: '10px 0 6px', color: '#fff' }}>{plusMember.name}</h4>
+                  <p style={{ fontSize: '13px', color: 'var(--muted)', lineHeight: 1.8 }}>
+                    • كود الاشتراك: <strong style={{ color: '#fff' }}>{plusMember.code}</strong>
+                    <br />• الرصيد المتبقي: <strong style={{ color: '#fbbf24' }}>{formatNumber(plusMember.balance)} ريال</strong>
+                    <br />• تاريخ الانتهاء: <strong style={{ color: '#fff' }}>{plusMember.expiresAt}</strong>
+                  </p>
+                </div>
+              ) : (
+                <div className="jl-account-box">
+                  <strong style={{ color: '#fbbf24', fontSize: '15px', display: 'block', marginBottom: '6px' }}>
+                    وفّر 6,000 ريال شهرياً مع بلس+
                   </strong>
-                  {orders.length === 0 ? (
-                    <p style={{ fontSize: '12px', color: 'var(--muted)' }}>لم تقم بأي طلبات عبر التطبيق حتى الآن.</p>
-                  ) : (
-                    orders.map((ord) => (
-                      <div key={ord.id} className="jl-order-history-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                          <strong style={{ color: '#fff', fontSize: '14px' }}>{ord.order_ref}</strong>
-                          <span className={`jl-status-pill ${ord.status === 'delivered' ? 'done' : ''}`}>
-                            {translateOrderStatus(ord.status)}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '12px', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between' }}>
-                          <span>{ord.zone_name || 'طلب'}</span>
-                          <strong style={{ color: '#fff' }}>{formatNumber(Number(ord.total))} ريال</strong>
+                  <p style={{ fontSize: '13px', color: 'var(--muted)', lineHeight: 1.7, marginBottom: '12px' }}>
+                    ادفع 25,000 ريال واحصل على 31,000 ريال رصيد توصيل لمدة 30 يوماً مع أولوية التوصيل في 12 منطقة.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-plus-wa"
+                    style={{ width: '100%', justifyContent: 'center' }}
+                    onClick={() =>
+                      window.open(
+                        `https://wa.me/${SITE_DEFAULTS.whatsappOrders}?text=${encodeURIComponent(
+                          'مرحباً جيب لي، أرغب بالاشتراك في باقة بلس+.'
+                        )}`,
+                        '_blank'
+                      )
+                    }
+                  >
+                    💬 اشترك الآن عبر واتساب
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== نافذة المتاجر المفضلة ==================== */}
+      {accSheet === 'favorites' && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 265 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccSheet(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '480px' }}>
+            <div className="modal-header">
+              <h3>❤️ المتاجر المفضلة ({favorites.length})</h3>
+              <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {favorites.length === 0 ? (
+                <p style={{ textAlign: 'center', color: 'var(--muted)', padding: '24px' }}>
+                  اضغط على علامة القلب 🤍 فوق أي مطعم أو متجر لإضافته إلى مفضلتك.
+                </p>
+              ) : (
+                stores
+                  .filter((s) => favorites.includes(s.id))
+                  .map((store) => (
+                    <div
+                      key={store.id}
+                      className="menu-item-row"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => {
+                        setAccSheet(null);
+                        openStoreMenu(store);
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <img
+                          src={resolveStoreLogo(store)}
+                          alt={store.name}
+                          style={{ width: '40px', height: '40px', borderRadius: '10px', objectFit: 'cover' }}
+                        />
+                        <div>
+                          <strong style={{ color: '#fff', fontSize: '14px' }}>{store.name}</strong>
+                          <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{store.delivery_time}</div>
                         </div>
                       </div>
-                    ))
-                  )}
-                </div>
-              </>
-            )}
+                      <button
+                        type="button"
+                        className="btn-plus-out"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(store.id);
+                        }}
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  ))
+              )}
+            </div>
           </div>
-        </section>
+        </div>
+      )}
+
+      {/* ==================== نافذة تعديل الملف الشخصي والأمان ==================== */}
+      {accSheet === 'editProfile' && (
+        <div
+          className="modal-overlay open"
+          style={{ zIndex: 270 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccSheet(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '460px' }}>
+            <div className="modal-header">
+              <h3>👤 تعديل الملف الشخصي والأمان</h3>
+              <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="jl-input-group">
+                <span className="jl-input-icon">👤</span>
+                <input
+                  type="text"
+                  className="jl-input-field"
+                  placeholder="الاسم الكامل *"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+              </div>
+              <div className="jl-input-group">
+                <span className="jl-input-icon">📱</span>
+                <input
+                  type="tel"
+                  className="jl-input-field"
+                  placeholder="رقم الجوال"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                />
+              </div>
+              <select
+                className="jl-account-input"
+                value={editZoneId}
+                onChange={(e) => setEditZoneId(e.target.value)}
+              >
+                <option value="">المنطقة الافتراضية للتوصيل</option>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+              <div className="jl-input-group">
+                <span className="jl-input-icon">🔑</span>
+                <input
+                  type="password"
+                  className="jl-input-field"
+                  placeholder="كلمة مرور جديدة (اتركه فارغاً للإبقاء)"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: '100%', padding: '13px', justifyContent: 'center' }}
+                disabled={savingProfile}
+                onClick={handleSaveProfile}
+              >
+                {savingProfile ? 'جاري الحفظ...' : '💾 حفظ التعديلات'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ==================== السلة العائمة ==================== */}
