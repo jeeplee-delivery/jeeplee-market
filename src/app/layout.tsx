@@ -24,7 +24,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
-  themeColor: '#D90429',
+  themeColor: '#09090B',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

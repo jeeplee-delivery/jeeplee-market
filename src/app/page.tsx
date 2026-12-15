@@ -9,155 +9,42 @@ import {
   resolveBannerImage,
   resolveStoreLogo,
 } from '../lib/defaults';
+import {
+  TabKey,
+  MarketSection,
+  Zone,
+  Store,
+  Product,
+  CartItem,
+  UserProfile,
+  SavedAddress,
+  OrderRecord,
+  OrderItemRecord,
+  ToastItem,
+} from '../lib/types';
+import {
+  StoreIcon,
+  PackageIcon,
+  CartIcon,
+  BankIcon,
+  UserIcon,
+  MenuIcon,
+  CrownIcon,
+  HeartIcon,
+  MapPinIcon,
+  ReceiptIcon,
+  SupportIcon,
+  LogOutIcon,
+  PlayCircleIcon,
+} from '../components/Icons';
 
-type TabKey = 'restaurants' | 'special' | 'finance' | 'account';
-
-interface MarketSection {
-  id: string;
-  name: string;
-  icon: string;
-  sort_order: number;
-}
-
-interface Zone {
-  id: string;
-  name: string;
-  delivery_fee: number;
-  sort_order: number;
-}
-
-interface Store {
-  id: string;
-  section_id: string;
-  name: string;
-  category_label: string;
-  delivery_time: string;
-  description: string;
-  logo_url: string | null;
-  whatsapp_phone: string | null;
-  is_open: boolean;
-  sort_order: number;
-}
-
-interface ProductVariant {
-  label?: string;
-  name?: string;
-  price: number;
-}
-
-interface Product {
-  id: string;
-  store_id: string;
-  name: string;
-  category_tab: string;
-  description: string;
-  price: number;
-  variants: ProductVariant[];
-  image_url: string | null;
-  is_available: boolean;
-  sort_order: number;
-}
-
-interface CartItem {
-  key: string;
-  storeId: string;
-  storeName: string;
-  productId: string;
-  name: string;
-  variantLabel: string;
-  unitPrice: number;
-  qty: number;
-}
-
-interface UserProfile {
-  id: string;
-  full_name: string;
-  phone: string | null;
-  role: string;
-  default_zone_id: string | null;
-  plus_code: string | null;
-  plus_balance: number;
-  plus_expires_at: string | null;
-}
-
-interface SavedAddress {
-  id: string;
-  label: string;
-  zone_id: string | null;
-  address_text: string;
-  lat: number | null;
-  lng: number | null;
-}
-
-interface OrderRecord {
-  id: string;
-  order_ref: string;
-  zone_name: string;
-  subtotal: number;
-  delivery_fee: number;
-  total: number;
-  status: string;
-  payment_method: string;
-  address_text: string;
-  notes: string;
-  created_at: string;
-}
-
-interface OrderItemRecord {
-  id: string;
-  store_id: string | null;
-  store_name: string;
-  product_id: string | null;
-  product_name: string;
-  variant_label: string;
-  unit_price: number;
-  qty: number;
-  line_total: number;
-}
-
-interface ToastItem {
-  id: number;
-  text: string;
-}
-
-function formatNumber(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
-}
-
-function translateAuthError(msg: string): string {
-  const lower = (msg || '').toLowerCase();
-  if (lower.includes('anonymous sign-ins are disabled')) {
-    return 'يرجى إدخال البريد الإلكتروني وكلمة المرور أولاً.';
-  }
-  if (lower.includes('invalid login credentials')) {
-    return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-  }
-  if (lower.includes('email not confirmed')) {
-    return 'الحساب بانتظار تأكيد البريد الإلكتروني. راجع بريدك أو عطّل خيار Confirm email في Supabase.';
-  }
-  if (lower.includes('user already registered')) {
-    return 'هذا البريد الإلكتروني مسجل مسبقاً. جرّب تسجيل الدخول.';
-  }
-  if (lower.includes('password should be at least')) {
-    return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
-  }
-  if (lower.includes('unable to validate email')) {
-    return 'صيغة البريد الإلكتروني غير صحيحة.';
-  }
-  return msg || 'حدث خطأ أثناء الاتصال بالخادم.';
-}
-
-function translateOrderStatus(status: string): string {
-  switch (status) {
-    case 'pending': return 'قيد الانتظار';
-    case 'confirmed': return 'تم التأكيد';
-    case 'preparing': return 'جاري التجهيز';
-    case 'on_the_way': return 'في الطريق إليك';
-    case 'delivered': return 'تم التوصيل';
-    case 'cancelled': return 'ملغي';
-    default: return status;
-  }
-}
+import {
+  formatNumber,
+  translateAuthError,
+  translateOrderStatus,
+  buildWhatsAppUrl,
+  openWhatsApp,
+} from '../lib/formatters';
 
 export default function JeepLeeApp() {
   // Navigation & UI state
@@ -165,6 +52,24 @@ export default function JeepLeeApp() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastCounter = useRef(1);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (variantModal) setVariantModal(null);
+      else if (selectedOrderDetail) setSelectedOrderDetail(null);
+      else if (accSheet) setAccSheet(null);
+      else if (authModalOpen) setAuthModalOpen(false);
+      else if (cartOpen) setCartOpen(false);
+      else if (menuStore) setMenuStore(null);
+      else if (zonesModalOpen) setZonesModalOpen(false);
+      else if (aboutModalOpen) setAboutModalOpen(false);
+      else if (guideModalUrl) setGuideModalUrl(null);
+      else if (drawerOpen) setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
   const [splashHiding, setSplashHiding] = useState(false);
   const [splashRemoved, setSplashRemoved] = useState(false);
 
@@ -179,6 +84,8 @@ export default function JeepLeeApp() {
 
   // Catalog state from Supabase
   const [loadingData, setLoadingData] = useState(true);
+  const [dataError, setDataError] = useState(false);
+  const [productsError, setProductsError] = useState(false);
   const [sections, setSections] = useState<MarketSection[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
@@ -304,49 +211,52 @@ export default function JeepLeeApp() {
       // ignore storage errors
     }
 
-    async function loadInitialData() {
-      setLoadingData(true);
-      try {
-        const [secRes, zoneRes, storeRes, adRes] = await Promise.all([
-          supabase.from('market_sections').select('*').eq('is_active', true).order('sort_order'),
-          supabase.from('zones').select('*').eq('is_active', true).order('sort_order'),
-          supabase.from('stores').select('*').order('sort_order'),
-          supabase.from('ad_banners').select('*').eq('is_active', true).order('sort_order'),
-        ]);
-
-        if (secRes.data) setSections(secRes.data);
-        if (zoneRes.data) {
-          setZones(zoneRes.data);
-          if (zoneRes.data.length > 0) {
-            setCheckoutZoneId((prev) => prev || zoneRes.data[0].id);
-            setSpecialZoneId((prev) => prev || zoneRes.data[0].id);
-            setNewAddrZoneId((prev) => prev || zoneRes.data[0].id);
-          }
-        }
-        if (storeRes.data) setStores(storeRes.data);
-        if (adRes.data && adRes.data.length > 0) {
-          setBanners(
-            adRes.data.map((b) => ({
-              id: b.id,
-              banner_type: b.banner_type === 'text' ? 'text' : 'image',
-              badge: b.badge || '',
-              title: b.title || '',
-              description: b.description || '',
-              cta_text: b.cta_text || '',
-              action_url: b.action_url || '',
-              image_url: resolveBannerImage(b),
-            }))
-          );
-        }
-      } catch {
-        showToast('تعذر الاتصال بالخادم، يرجى التحقق من الإنترنت');
-      } finally {
-        setLoadingData(false);
-      }
-    }
-
     loadInitialData();
   }, []);
+
+  async function loadInitialData() {
+    setLoadingData(true);
+    setDataError(false);
+    try {
+      const [secRes, zoneRes, storeRes, adRes] = await Promise.all([
+        supabase.from('market_sections').select('*').eq('is_active', true).order('sort_order'),
+        supabase.from('zones').select('*').eq('is_active', true).order('sort_order'),
+        supabase.from('stores').select('*').order('sort_order'),
+        supabase.from('ad_banners').select('*').eq('is_active', true).order('sort_order'),
+      ]);
+
+      if (secRes.error || storeRes.error) throw new Error('fetch_failed');
+      if (secRes.data) setSections(secRes.data);
+      if (zoneRes.data) {
+        setZones(zoneRes.data);
+        if (zoneRes.data.length > 0) {
+          setCheckoutZoneId((prev) => prev || zoneRes.data[0].id);
+          setSpecialZoneId((prev) => prev || zoneRes.data[0].id);
+          setNewAddrZoneId((prev) => prev || zoneRes.data[0].id);
+        }
+      }
+      if (storeRes.data) setStores(storeRes.data);
+      if (adRes.data && adRes.data.length > 0) {
+        setBanners(
+          adRes.data.map((b) => ({
+            id: b.id,
+            banner_type: b.banner_type === 'text' ? 'text' : 'image',
+            badge: b.badge || '',
+            title: b.title || '',
+            description: b.description || '',
+            cta_text: b.cta_text || '',
+            action_url: b.action_url || '',
+            image_url: resolveBannerImage(b),
+          }))
+        );
+      }
+    } catch {
+      setDataError(true);
+      showToast('تعذر الاتصال بالخادم، يرجى التحقق من الإنترنت');
+    } finally {
+      setLoadingData(false);
+    }
+  }
 
   // Persist cart
   useEffect(() => {
@@ -454,6 +364,7 @@ export default function JeepLeeApp() {
     setActiveStore(store);
     setMenuCategory('الكل');
     setMenuSearch('');
+    setProductsError(false);
     setLoadingProducts(true);
     try {
       const { data, error } = await supabase
@@ -465,6 +376,7 @@ export default function JeepLeeApp() {
       if (error) throw error;
       setStoreProducts((data || []) as Product[]);
     } catch {
+      setProductsError(true);
       showToast('تعذر تحميل قائمة الأصناف');
       setStoreProducts([]);
     } finally {
@@ -663,7 +575,7 @@ export default function JeepLeeApp() {
         .filter(Boolean)
         .join('\n');
 
-      window.open(`https://wa.me/${SITE_DEFAULTS.whatsappOrders}?text=${encodeURIComponent(msg)}`, '_blank');
+      openWhatsApp(SITE_DEFAULTS.whatsappOrders, msg);
       setCart([]);
       setCartOpen(false);
       showToast(`تم تسجيل الطلب ${orderRef} وتحويلك للواتساب`);
@@ -718,7 +630,7 @@ export default function JeepLeeApp() {
         .filter(Boolean)
         .join('\n');
 
-      window.open(`https://wa.me/${SITE_DEFAULTS.whatsappOrders}?text=${encodeURIComponent(msg)}`, '_blank');
+      openWhatsApp(SITE_DEFAULTS.whatsappOrders, msg);
       setSpecialDetails('');
       showToast(`تم تسجيل الطلب الخاص ${orderRef}`);
     } catch {
@@ -758,7 +670,7 @@ export default function JeepLeeApp() {
         .filter(Boolean)
         .join('\n');
 
-      window.open(`https://wa.me/${SITE_DEFAULTS.whatsappFinance}?text=${encodeURIComponent(msg)}`, '_blank');
+      openWhatsApp(SITE_DEFAULTS.whatsappFinance, msg);
       setFinAmount('');
       setFinNotes('');
       showToast('تم حفظ الطلب وتحويلك لخدمة العملاء المالية');
@@ -1100,7 +1012,7 @@ export default function JeepLeeApp() {
         document.getElementById('jeepleePlusSection')?.scrollIntoView({ behavior: 'smooth' });
       }, 80);
     } else if (url.startsWith('http')) {
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
     }
   }
 
@@ -1123,7 +1035,7 @@ export default function JeepLeeApp() {
         >
           <div className="jl-splash-icon-wrap">
             <div className="jl-splash-ring" />
-            <img src="/assets/app-icon.webp" alt="شعار جيب لي" />
+            <img decoding="async" src="/assets/app-icon.webp" alt="شعار جيب لي" />
           </div>
           <div className="jl-splash-title">شركة جيب لي للتوصيل</div>
           <div className="jl-splash-sub">JEEP LEE DELIVERY</div>
@@ -1134,7 +1046,7 @@ export default function JeepLeeApp() {
       )}
       {/* ==================== خلفية سائق جيب لي في مدينة سيئون ==================== */}
       <div className="seiyun-bg-stage" aria-hidden="true">
-        <img
+        <img decoding="async"
           id="seiyunPhotoLayer"
           className="seiyun-bg-photo"
           src="/assets/seiyun-bg.webp"
@@ -1144,7 +1056,7 @@ export default function JeepLeeApp() {
       </div>
 
       {/* إشعارات عائمة */}
-      <div className="toast-stack" id="toastStack">
+      <div className="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true">
         {toasts.map((t) => (
           <div key={t.id} className="toast">
             {t.text}
@@ -1155,9 +1067,9 @@ export default function JeepLeeApp() {
       {/* ==================== الشريط العلوي ==================== */}
       <header className="navbar">
         <div className="container nav-inner">
-          <div className="brand-box" onClick={() => switchTab('restaurants')} title="شركة جيب لي للتوصيل">
+          <button type="button" className="brand-box" onClick={() => switchTab('restaurants')} title="شركة جيب لي للتوصيل">
             <div className="brand-logo-wrap" id="navLogoContainer">
-              <img src="/assets/app-icon.webp" alt="شعار شركة جيب لي" style={{ borderRadius: "10px" }} />
+              <img decoding="async" src="/assets/app-icon.webp" alt="شعار شركة جيب لي" style={{ borderRadius: "10px" }} />
             </div>
             <div className="brand-text">
               <h1>شركة جيب لي للتوصيل</h1>
@@ -1173,7 +1085,7 @@ export default function JeepLeeApp() {
                 onClick={() => switchTab('account')}
                 title="مشترك جيب لي بلس"
               >
-                👑 بلس+
+                <CrownIcon size={14} color="#fbbf24" /> بلس+
               </button>
             )}
             <button
@@ -1182,7 +1094,7 @@ export default function JeepLeeApp() {
               onClick={() => setDrawerOpen(true)}
               aria-label="القائمة"
             >
-              ☰ القائمة
+              <MenuIcon size={17} /> القائمة
             </button>
           </div>
         </div>
@@ -1223,7 +1135,7 @@ export default function JeepLeeApp() {
                       >
                         {ad.image_url ? (
                           <>
-                            <img className="ad-full-img" src={ad.image_url} alt={ad.title} />
+                            <img decoding="async" className="ad-full-img" src={ad.image_url} alt={ad.title} />
                             {ad.cta_text && <span className="ad-img-pill">{ad.cta_text}</span>}
                           </>
                         ) : (
@@ -1275,65 +1187,156 @@ export default function JeepLeeApp() {
             </section>
           )}
 
-          {/* صفحة الهبوط */}
-          <section className="hero">
-            <div className="container hero-grid">
-              <div>
-                <h2>
-                  توصيل سريع، في أي <span>وقت</span> وأي <span>مكان!</span>
-                </h2>
-                <p style={{ marginBottom: 0 }}>
-                  اختر مطعمك أو متجرك المفضل من شركاء جيب لي، حدّد طلباتك وموقعك بضغطة زر، ويصلك الطلب إلى باب بيتك.
-                </p>
-                <div className="hero-order-cta-wrap">
-                  <a href="#restaurantsSection" className="btn-order-now">
-                    اطلب الآن
-                  </a>
-                </div>
-                <div className="hero-btns">
-                  <a href="#restaurantsSection" className="btn-primary">
-                    🍽️ المطاعم والمتاجر
-                  </a>
-                  <button type="button" className="btn-outline-light" onClick={() => switchTab('special')}>
-                    📦 طلب خاص
-                  </button>
-                  <button type="button" className="btn-outline-light" onClick={() => setPricesOpen(true)}>
-                    📍 أسعار التوصيل
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-outline-light"
-                    onClick={() => setGuideModal({ title: '🎬 طريقة الطلب خطوة بخطوة', url: '/guides/how-to-order.html' })}
-                  >
-                    🎬 طريقة الطلب
-                  </button>
-                </div>
-                <div className="hero-stats">
-                  <div className="stat-card">
-                    <strong>1. اختر طلبك</strong>
-                    <span>من قائمة المتاجر</span>
-                  </div>
-                  <div className="stat-card">
-                    <strong>2. حدد موقعك</strong>
-                    <span>المنطقة أو عبر GPS</span>
-                  </div>
-                  <div className="stat-card">
-                    <strong>3. أرسل الطلب</strong>
-                    <span>فوراً عبر التطبيق وواتساب</span>
-                  </div>
-                </div>
+          {/* ترويسة سريعة مدمجة للجوال */}
+          <section className="container">
+            <div className="jl-compact-hero">
+              <h2>
+                توصيل سريع في أي <span>وقت</span> وأي <span>مكان!</span>
+              </h2>
+              <div className="jl-compact-actions">
+                <button
+                  type="button"
+                  className="jl-compact-chip gold"
+                  onClick={() => document.getElementById('jeepleePlusSection')?.scrollIntoView({ behavior: 'smooth' })}
+                >
+                  <CrownIcon size={15} color="#fbbf24" /> باقة بلس+
+                </button>
+                <button type="button" className="jl-compact-chip" onClick={() => setPricesOpen(true)}>
+                  <MapPinIcon size={15} /> أسعار التوصيل
+                </button>
+                <button
+                  type="button"
+                  className="jl-compact-chip"
+                  onClick={() => setGuideModal({ title: '🎬 طريقة الطلب خطوة بخطوة', url: '/guides/how-to-order.html' })}
+                >
+                  <PlayCircleIcon size={15} /> طريقة الطلب
+                </button>
               </div>
             </div>
           </section>
 
+          {/* شريط التصنيفات والبحث */}
+          <section className="container" style={{ marginTop: '12px' }}>
+            <div style={{ marginBottom: '10px' }}>
+              <input
+                type="search"
+                className="jl-account-input"
+                placeholder="🔍 ابحث عن مطعم أو متجر أو بقالة..."
+                value={storeSearch}
+                onChange={(e) => setStoreSearch(e.target.value)}
+                style={{ marginBottom: 0 }}
+              />
+            </div>
+            <div className="category-bar" id="categoryBar">
+              <button
+                type="button"
+                className={`cat-pill ${selectedSection === 'all' ? 'active' : ''}`}
+                onClick={() => setSelectedSection('all')}
+              >
+                🍽️ الكل
+              </button>
+              {sections.map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  className={`cat-pill ${selectedSection === sec.id ? 'active' : ''}`}
+                  onClick={() => setSelectedSection(sec.id)}
+                >
+                  {sec.icon} {sec.name}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* شبكة المتاجر والمطاعم */}
+          <section className="container restaurants-section" id="restaurantsSection" style={{ marginTop: '14px' }}>
+            <div className="section-head">
+              <div>
+                <h3>🍽️ المطاعم والمتاجر المتاحة</h3>
+                <p>اختر المتجر لاستعراض القائمة وإضافة الأصناف إلى سلتك</p>
+              </div>
+              <span className="count-badge">{filteredStores.length} متجر</span>
+            </div>
+
+            {loadingData ? (
+              <div className="restaurants-grid">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="jl-skeleton-card">
+                    <div className="jl-skeleton" style={{ width: '64px', height: '64px', flexShrink: 0 }} />
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div className="jl-skeleton" style={{ width: '65%', height: '16px' }} />
+                      <div className="jl-skeleton" style={{ width: '90%', height: '12px' }} />
+                      <div className="jl-skeleton" style={{ width: '45%', height: '12px' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : dataError ? (
+              <div className="jl-retry-card">
+                <p>⚠️ تعذر تحميل المتاجر. تأكد من اتصالك بالإنترنت ثم أعد المحاولة.</p>
+                <button type="button" className="btn-primary" onClick={loadInitialData}>
+                  🔄 إعادة المحاولة
+                </button>
+              </div>
+            ) : filteredStores.length === 0 ? (
+              <div className="about-card" style={{ textAlign: 'center', padding: '28px' }}>
+                لا توجد متاجر مطابقة لبحثك حالياً.
+              </div>
+            ) : (
+              <div className="restaurants-grid" id="restaurantsGrid">
+                {filteredStores.map((store) => (
+                  <div key={store.id} className="rest-card">
+                    <button
+                      type="button"
+                      className="rest-card-main"
+                      onClick={() => openStoreMenu(store)}
+                    >
+                      <div className="rest-logo">
+                        <img decoding="async"
+                          src={resolveStoreLogo(store)}
+                          alt={store.name}
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/logo-main.webp';
+                          }}
+                        />
+                      </div>
+                      <div className="rest-info">
+                        <div className="rest-top-row">
+                          <h4>{store.name}</h4>
+                          <span className={`rest-status ${store.is_open ? 'open' : 'closed'}`}>
+                            {store.is_open ? 'مفتوح' : 'مغلق'}
+                          </span>
+                        </div>
+                        <p className="rest-desc">{store.description || store.category_label}</p>
+                        <div className="rest-meta">
+                          <span>🏷️ {store.category_label || 'متنوع'}</span>
+                          <span>⏱️ {store.delivery_time}</span>
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className={`jl-fav-btn ${favorites.includes(store.id) ? 'active' : ''}`}
+                      onClick={() => toggleFavorite(store.id)}
+                      aria-label="إضافة للمفضلة"
+                    >
+                      <HeartIcon size={16} color={favorites.includes(store.id) ? '#ff2e4d' : '#d4d4d8'} filled={favorites.includes(store.id)} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           {/* قسم باقة جيب لي بلس+ */}
-          <section className="container plus-section" id="jeepleePlusSection">
+          <section className="container plus-section" id="jeepleePlusSection" style={{ marginTop: '20px' }}>
             <div className="plus-card" id="homePlusCard">
               {!plusMember ? (
                 <div id="homePlusGuestState">
                   <div className="plus-top">
                     <div className="plus-logo-box">
-                      <img src="/assets/logo-dark.webp" alt="شعار جيب لي بلس" />
+                      <img decoding="async" src="/assets/logo-dark.webp" alt="شعار جيب لي بلس" />
                     </div>
                     <div style={{ flex: 1, minWidth: '200px' }}>
                       <span className="plus-badge">👑 باقة التوفير والأولوية</span>
@@ -1410,7 +1413,7 @@ export default function JeepLeeApp() {
                 <div id="homePlusMemberState">
                   <div className="plus-top">
                     <div className="plus-logo-box">
-                      <img src="/assets/logo-dark.webp" alt="شعار جيب لي بلس" />
+                      <img decoding="async" src="/assets/logo-dark.webp" alt="شعار جيب لي بلس" />
                     </div>
                     <div style={{ flex: 1, minWidth: '200px' }}>
                       <span className="plus-badge-active">✅ عضوية بلس مفعّلة</span>
@@ -1525,100 +1528,6 @@ export default function JeepLeeApp() {
                 </div>
               )}
             </div>
-          </section>
-
-          {/* شريط التصنيفات والبحث */}
-          <section className="container" style={{ marginTop: '14px' }}>
-            <div className="category-bar" id="categoryBar">
-              <button
-                type="button"
-                className={`cat-pill ${selectedSection === 'all' ? 'active' : ''}`}
-                onClick={() => setSelectedSection('all')}
-              >
-                🍽️ الكل
-              </button>
-              {sections.map((sec) => (
-                <button
-                  key={sec.id}
-                  type="button"
-                  className={`cat-pill ${selectedSection === sec.id ? 'active' : ''}`}
-                  onClick={() => setSelectedSection(sec.id)}
-                >
-                  {sec.icon} {sec.name}
-                </button>
-              ))}
-            </div>
-            <div style={{ marginTop: '10px' }}>
-              <input
-                type="search"
-                className="jl-account-input"
-                placeholder="🔍 ابحث عن مطعم أو متجر أو بقالة..."
-                value={storeSearch}
-                onChange={(e) => setStoreSearch(e.target.value)}
-                style={{ marginBottom: 0 }}
-              />
-            </div>
-          </section>
-
-          {/* شبكة المتاجر والمطاعم */}
-          <section className="container restaurants-section" id="restaurantsSection" style={{ marginTop: '16px' }}>
-            <div className="section-head">
-              <div>
-                <h3>🍽️ المطاعم والمتاجر المتاحة</h3>
-                <p>اختر المتجر لاستعراض القائمة وإضافة الأصناف إلى سلتك</p>
-              </div>
-              <span className="count-badge">{filteredStores.length} متجر</span>
-            </div>
-
-            {loadingData ? (
-              <div className="about-card" style={{ textAlign: 'center', padding: '28px' }}>
-                جاري تحميل المتاجر والقوائم...
-              </div>
-            ) : filteredStores.length === 0 ? (
-              <div className="about-card" style={{ textAlign: 'center', padding: '28px' }}>
-                لا توجد متاجر مطابقة لبحثك حالياً.
-              </div>
-            ) : (
-              <div className="restaurants-grid" id="restaurantsGrid">
-                {filteredStores.map((store) => (
-                  <div
-                    key={store.id}
-                    className="rest-card"
-                    onClick={() => openStoreMenu(store)}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <button
-                      type="button"
-                      className={`jl-fav-btn ${favorites.includes(store.id) ? 'active' : ''}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleFavorite(store.id);
-                      }}
-                      aria-label="إضافة للمفضلة"
-                    >
-                      {favorites.includes(store.id) ? '❤️' : '🤍'}
-                    </button>
-                    <div className="rest-logo">
-                      <img src={resolveStoreLogo(store)} alt={store.name} loading="lazy" />
-                    </div>
-                    <div className="rest-info">
-                      <div className="rest-top-row">
-                        <h4>{store.name}</h4>
-                        <span className={`rest-status ${store.is_open ? 'open' : 'closed'}`}>
-                          {store.is_open ? 'مفتوح' : 'مغلق'}
-                        </span>
-                      </div>
-                      <p className="rest-desc">{store.description || store.category_label}</p>
-                      <div className="rest-meta">
-                        <span>🏷️ {store.category_label || 'متنوع'}</span>
-                        <span>⏱️ {store.delivery_time}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
         </>
       )}
@@ -1854,7 +1763,7 @@ export default function JeepLeeApp() {
               <div className="jl-hub-group-title">الوصول السريع</div>
               <div className="jl-hub-group">
                 <button type="button" className="jl-hub-row" onClick={() => setAccSheet('favorites')}>
-                  <div className="jl-hub-icon red">❤️</div>
+                  <div className="jl-hub-icon red"><HeartIcon size={18} color="#ff2e4d" filled /></div>
                   <div className="jl-hub-text">
                     <strong>المتاجر المفضلة</strong>
                     <small>مطاعمك ومتاجرك التي قمت بحفظها</small>
@@ -1862,7 +1771,7 @@ export default function JeepLeeApp() {
                   <span className="jl-hub-badge">{favorites.length}</span>
                 </button>
                 <button type="button" className="jl-hub-row" onClick={() => setPricesOpen(true)}>
-                  <div className="jl-hub-icon gold">📍</div>
+                  <div className="jl-hub-icon gold"><MapPinIcon size={18} color="#fbbf24" /></div>
                   <div className="jl-hub-text">
                     <strong>أسعار التوصيل والمناطق</strong>
                     <small>التعرفة الرسمية لـ {zones.length || 12} منطقة</small>
@@ -1874,7 +1783,7 @@ export default function JeepLeeApp() {
                   className="jl-hub-row"
                   onClick={() => setGuideModal({ title: '👑 دليل باقة جيب لي بلس+', url: '/guides/jeeplee-plus.html' })}
                 >
-                  <div className="jl-hub-icon gold">👑</div>
+                  <div className="jl-hub-icon gold"><CrownIcon size={18} color="#fbbf24" /></div>
                   <div className="jl-hub-text">
                     <strong>تعرّف على باقة جيب لي بلس+</strong>
                     <small>وفّر 6,000 ريال شهرياً مع أولوية التوصيل</small>
@@ -1884,9 +1793,9 @@ export default function JeepLeeApp() {
                 <button
                   type="button"
                   className="jl-hub-row"
-                  onClick={() => window.open(`https://wa.me/${SITE_DEFAULTS.whatsappOrders}`, '_blank')}
+                  onClick={() => openWhatsApp(SITE_DEFAULTS.whatsappOrders)}
                 >
-                  <div className="jl-hub-icon green">💬</div>
+                  <div className="jl-hub-icon green"><SupportIcon size={18} color="#4ADE80" /></div>
                   <div className="jl-hub-text">
                     <strong>الدعم الفني وخدمة العملاء</strong>
                     <small>تواصل مباشر عبر واتساب</small>
@@ -1909,7 +1818,7 @@ export default function JeepLeeApp() {
                     </h2>
                     {plusMember && (
                       <span className="jl-status-pill" style={{ background: 'rgba(251, 191, 36, 0.2)', color: '#fbbf24' }}>
-                        👑 بلس+
+                        <CrownIcon size={14} color="#fbbf24" /> بلس+
                       </span>
                     )}
                   </div>
@@ -1928,27 +1837,27 @@ export default function JeepLeeApp() {
 
               {/* شريط الإحصائيات */}
               <div className="jl-acc-stats">
-                <div className="jl-acc-stat-card" onClick={() => setAccSheet('orders')} style={{ cursor: 'pointer' }}>
+                <button type="button" className="jl-acc-stat-card" onClick={() => setAccSheet('orders')}>
                   <strong>{orders.length}</strong>
                   <span>طلباتي</span>
-                </div>
-                <div className="jl-acc-stat-card" onClick={() => setAccSheet('plus')} style={{ cursor: 'pointer' }}>
+                </button>
+                <button type="button" className="jl-acc-stat-card" onClick={() => setAccSheet('plus')}>
                   <strong style={{ color: '#fbbf24' }}>
                     {formatNumber(plusMember?.balance ?? Number(profile?.plus_balance || 0))}
                   </strong>
                   <span>رصيد بلس (ر)</span>
-                </div>
-                <div className="jl-acc-stat-card" onClick={() => setAccSheet('addresses')} style={{ cursor: 'pointer' }}>
+                </button>
+                <button type="button" className="jl-acc-stat-card" onClick={() => setAccSheet('addresses')}>
                   <strong>{addresses.length}</strong>
                   <span>العناوين</span>
-                </div>
+                </button>
               </div>
 
               {/* قائمة الحساب المتطورة */}
               <div className="jl-hub-group-title">الطلبات والخدمات</div>
               <div className="jl-hub-group">
                 <button type="button" className="jl-hub-row" onClick={() => setAccSheet('orders')}>
-                  <div className="jl-hub-icon red">🧾</div>
+                  <div className="jl-hub-icon red"><ReceiptIcon size={18} color="#ff2e4d" /></div>
                   <div className="jl-hub-text">
                     <strong>طلباتي وتتبع التوصيل</strong>
                     <small>متابعة حالة الطلب وإعادة الطلب بضغطة زر</small>
@@ -1956,7 +1865,7 @@ export default function JeepLeeApp() {
                   <span className="jl-hub-badge">{orders.length}</span>
                 </button>
                 <button type="button" className="jl-hub-row" onClick={() => setAccSheet('addresses')}>
-                  <div className="jl-hub-icon green">📍</div>
+                  <div className="jl-hub-icon green"><MapPinIcon size={18} color="#4ADE80" /></div>
                   <div className="jl-hub-text">
                     <strong>عناويني المحفوظة</strong>
                     <small>إدارة مواقع التوصيل وإحداثيات GPS</small>
@@ -1964,7 +1873,7 @@ export default function JeepLeeApp() {
                   <span className="jl-hub-badge">{addresses.length}</span>
                 </button>
                 <button type="button" className="jl-hub-row" onClick={() => setAccSheet('plus')}>
-                  <div className="jl-hub-icon gold">👑</div>
+                  <div className="jl-hub-icon gold"><CrownIcon size={18} color="#fbbf24" /></div>
                   <div className="jl-hub-text">
                     <strong>محفظة جيب لي بلس+</strong>
                     <small>{plusMember ? `الرصيد: ${formatNumber(plusMember.balance)} ريال` : 'اشترك ووفّر 6,000 ريال'}</small>
@@ -1972,7 +1881,7 @@ export default function JeepLeeApp() {
                   <span style={{ color: 'var(--muted)' }}>‹</span>
                 </button>
                 <button type="button" className="jl-hub-row" onClick={() => setAccSheet('favorites')}>
-                  <div className="jl-hub-icon red">❤️</div>
+                  <div className="jl-hub-icon red"><HeartIcon size={18} color="#ff2e4d" filled /></div>
                   <div className="jl-hub-text">
                     <strong>المتاجر المفضلة</strong>
                     <small>وصول سريع لمطاعمك ومتاجرك</small>
@@ -1984,7 +1893,7 @@ export default function JeepLeeApp() {
               <div className="jl-hub-group-title">إعدادات الحساب والدعم</div>
               <div className="jl-hub-group">
                 <button type="button" className="jl-hub-row" onClick={() => setAccSheet('editProfile')}>
-                  <div className="jl-hub-icon">👤</div>
+                  <div className="jl-hub-icon"><UserIcon size={18} color="#e4e4e7" /></div>
                   <div className="jl-hub-text">
                     <strong>الملف الشخصي والأمان</strong>
                     <small>تعديل الاسم، الجوال، وكلمة المرور</small>
@@ -1994,9 +1903,9 @@ export default function JeepLeeApp() {
                 <button
                   type="button"
                   className="jl-hub-row"
-                  onClick={() => window.open(`https://wa.me/${SITE_DEFAULTS.whatsappOrders}`, '_blank')}
+                  onClick={() => openWhatsApp(SITE_DEFAULTS.whatsappOrders)}
                 >
-                  <div className="jl-hub-icon green">💬</div>
+                  <div className="jl-hub-icon green"><SupportIcon size={18} color="#4ADE80" /></div>
                   <div className="jl-hub-text">
                     <strong>الدعم الفني عبر واتساب</strong>
                     <small>مساعدة فورية حول الطلبات والحساب</small>
@@ -2004,7 +1913,7 @@ export default function JeepLeeApp() {
                   <span style={{ color: 'var(--muted)' }}>‹</span>
                 </button>
                 <button type="button" className="jl-hub-row" onClick={handleSignOut}>
-                  <div className="jl-hub-icon red">🚪</div>
+                  <div className="jl-hub-icon red"><LogOutIcon size={18} color="#FCA5A5" /></div>
                   <div className="jl-hub-text">
                     <strong style={{ color: '#FCA5A5' }}>تسجيل الخروج</strong>
                     <small>الخروج من حسابك على هذا الجهاز</small>
@@ -2025,7 +1934,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAuthModalOpen(false);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '440px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '440px' }}>
             <div className="modal-header">
               <h3>
                 {authMode === 'login'
@@ -2229,7 +2138,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAccSheet(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '500px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '500px' }}>
             <div className="modal-header">
               <h3>🧾 سجل طلباتي ({orders.length})</h3>
               <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
@@ -2276,7 +2185,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setSelectedOrder(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '500px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '500px' }}>
             <div className="modal-header">
               <h3>📦 تفاصيل الطلب {selectedOrder.order_ref}</h3>
               <button type="button" className="btn-close" onClick={() => setSelectedOrder(null)}>
@@ -2382,7 +2291,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAccSheet(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '480px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '480px' }}>
             <div className="modal-header">
               <h3>📍 عناويني المحفوظة</h3>
               <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
@@ -2482,7 +2391,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAccSheet(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '460px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '460px' }}>
             <div className="modal-header">
               <h3>👑 محفظة جيب لي بلس+</h3>
               <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
@@ -2539,7 +2448,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAccSheet(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '480px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '480px' }}>
             <div className="modal-header">
               <h3>❤️ المتاجر المفضلة ({favorites.length})</h3>
               <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
@@ -2565,7 +2474,7 @@ export default function JeepLeeApp() {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <img
+                        <img decoding="async"
                           src={resolveStoreLogo(store)}
                           alt={store.name}
                           style={{ width: '40px', height: '40px', borderRadius: '10px', objectFit: 'cover' }}
@@ -2602,7 +2511,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAccSheet(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '460px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '460px' }}>
             <div className="modal-header">
               <h3>👤 تعديل الملف الشخصي والأمان</h3>
               <button type="button" className="btn-close" onClick={() => setAccSheet(null)}>
@@ -2668,7 +2577,7 @@ export default function JeepLeeApp() {
 
       {/* ==================== السلة العائمة ==================== */}
       {cartCount > 0 && activeTab === 'restaurants' && (
-        <div className="floating-cart show" id="floatingCart" onClick={() => setCartOpen(true)}>
+        <button type="button" className="floating-cart show" id="floatingCart" onClick={() => setCartOpen(true)}>
           <div className="fc-left">
             <span className="fc-badge" id="floatingCartCount">
               {cartCount}
@@ -2676,7 +2585,7 @@ export default function JeepLeeApp() {
             <span>عرض السلة وإتمام الطلب</span>
           </div>
           <strong id="floatingCartSubtotal">{formatNumber(cartSubtotal)} ريال</strong>
-        </div>
+        </button>
       )}
 
       {/* ==================== شريط التنقل السفلي ==================== */}
@@ -2686,7 +2595,7 @@ export default function JeepLeeApp() {
           className={`jl-nav-item ${activeTab === 'restaurants' ? 'active' : ''}`}
           onClick={() => switchTab('restaurants')}
         >
-          <span className="jl-nav-icon">🍽️</span>
+          <span className="jl-nav-icon"><StoreIcon size={20} /></span>
           <span>المتاجر</span>
         </button>
         <button
@@ -2694,7 +2603,7 @@ export default function JeepLeeApp() {
           className={`jl-nav-item ${activeTab === 'special' ? 'active' : ''}`}
           onClick={() => switchTab('special')}
         >
-          <span className="jl-nav-icon">📦</span>
+          <span className="jl-nav-icon"><PackageIcon size={20} /></span>
           <span>طلب خاص</span>
         </button>
         <div className="jl-nav-cart-wrap">
@@ -2704,7 +2613,7 @@ export default function JeepLeeApp() {
             onClick={() => setCartOpen(true)}
             aria-label="سلة الطلب"
           >
-            🛒
+            <CartIcon size={22} color="#ffffff" />
             <span className="jl-nav-cart-badge" id="jlBottomCartCount">
               {cartCount}
             </span>
@@ -2716,7 +2625,7 @@ export default function JeepLeeApp() {
           className={`jl-nav-item ${activeTab === 'finance' ? 'active' : ''}`}
           onClick={() => switchTab('finance')}
         >
-          <span className="jl-nav-icon">🏦</span>
+          <span className="jl-nav-icon"><BankIcon size={20} /></span>
           <span>مالية</span>
         </button>
         <button
@@ -2724,7 +2633,7 @@ export default function JeepLeeApp() {
           className={`jl-nav-item ${activeTab === 'account' ? 'active' : ''}`}
           onClick={() => switchTab('account')}
         >
-          <span className="jl-nav-icon">👤</span>
+          <span className="jl-nav-icon"><UserIcon size={20} /></span>
           <span>حسابي</span>
         </button>
       </nav>
@@ -2850,10 +2759,10 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setActiveStore(null);
           }}
         >
-          <div className="modal-sheet">
+          <div className="modal-sheet" role="dialog" aria-modal="true">
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <img
+                <img decoding="async"
                   src={resolveStoreLogo(activeStore)}
                   alt={activeStore.name}
                   style={{ width: '38px', height: '38px', borderRadius: '10px', objectFit: 'cover' }}
@@ -2893,9 +2802,25 @@ export default function JeepLeeApp() {
               </div>
 
               {loadingProducts ? (
-                <p style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px' }}>
-                  جاري تحميل الأصناف...
-                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '6px 0' }}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <div key={n} className="jl-skeleton-card">
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <div className="jl-skeleton" style={{ width: '55%', height: '15px' }} />
+                        <div className="jl-skeleton" style={{ width: '80%', height: '11px' }} />
+                        <div className="jl-skeleton" style={{ width: '30%', height: '13px' }} />
+                      </div>
+                      <div className="jl-skeleton" style={{ width: '68px', height: '34px' }} />
+                    </div>
+                  ))}
+                </div>
+              ) : productsError ? (
+                <div className="jl-retry-card">
+                  <p>⚠️ تعذر تحميل قائمة الأصناف. تحقق من الاتصال ثم أعد المحاولة.</p>
+                  <button type="button" className="btn-primary" onClick={() => activeStore && openStoreMenu(activeStore)}>
+                    🔄 إعادة المحاولة
+                  </button>
+                </div>
               ) : filteredProducts.length === 0 ? (
                 <p style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px' }}>
                   لا توجد أصناف مطابقة.
@@ -2939,7 +2864,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setVariantProduct(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '420px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '420px' }}>
             <div className="modal-header">
               <h3 id="variantModalTitle">اختر الحجم / النوع — {variantProduct.name}</h3>
               <button type="button" className="btn-close" onClick={() => setVariantProduct(null)}>
@@ -2980,7 +2905,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setCartOpen(false);
           }}
         >
-          <div className="modal-sheet">
+          <div className="modal-sheet" role="dialog" aria-modal="true">
             <div className="modal-header">
               <h3>🛒 سلة الطلب وإتمام التوصيل</h3>
               <button type="button" className="btn-close" onClick={() => setCartOpen(false)}>
@@ -3127,7 +3052,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setPricesOpen(false);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '460px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '460px' }}>
             <div className="modal-header">
               <h3>📍 أسعار التوصيل حسب المنطقة</h3>
               <button type="button" className="btn-close" onClick={() => setPricesOpen(false)}>
@@ -3163,7 +3088,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setAboutOpen(false);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '480px' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '480px' }}>
             <div className="modal-header">
               <h3>🏢 من نحن — شركة جيب لي للتوصيل</h3>
               <button type="button" className="btn-close" onClick={() => setAboutOpen(false)}>
@@ -3214,7 +3139,7 @@ export default function JeepLeeApp() {
             if (e.target === e.currentTarget) setGuideModal(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '520px', height: '82dvh' }}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '520px', height: '82dvh' }}>
             <div className="modal-header">
               <h3>{guideModal.title}</h3>
               <button type="button" className="btn-close" onClick={() => setGuideModal(null)}>
