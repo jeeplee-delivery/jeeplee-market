@@ -1075,7 +1075,7 @@ export default function JeepLeeApp() {
               <h1>شركة جيب لي للتوصيل</h1>
               <span>Jeep Lee Delivery</span>
             </div>
-          </div>
+          </button>
           <div className="nav-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {plusMember && (
               <button
