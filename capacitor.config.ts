@@ -4,7 +4,15 @@ const config: CapacitorConfig = {
   appId: 'com.jeeplee.market',
   appName: 'جيب لي للتوصيل',
   webDir: 'out',
-  server: { androidScheme: 'https' }
+  backgroundColor: '#09090B',
+  server: { androidScheme: 'https' },
+  plugins: {
+    SplashScreen: {
+      launchAutoHide: true,
+      backgroundColor: '#09090B',
+      showSpinner: false,
+    },
+  },
 };
 
 export default config;

@@ -37,6 +37,9 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          if [ -d "android-icons" ]; then
+            cp -r android-icons/mipmap-* android/app/src/main/res/
+          fi
 
       - name: Build Debug APK
         run: |
