@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { searchStores, matchesArabicQuery } from '../lib/search';
+import { canAccessPortal } from '../lib/rbac';
 import { supabase } from '../lib/supabase';
 import {
   AdBannerItem,
@@ -356,18 +359,9 @@ export default function JeepLeeApp() {
     if (ordRes.data) setOrders(ordRes.data as OrderRecord[]);
   }
 
-  // Filtered stores
+  // Filtered stores (Arabic-normalized smart search + open stores first)
   const filteredStores = useMemo(() => {
-    const q = storeSearch.trim().toLowerCase();
-    return stores.filter((s) => {
-      if (selectedSection !== 'all' && s.section_id !== selectedSection) return false;
-      if (!q) return true;
-      return (
-        s.name.toLowerCase().includes(q) ||
-        (s.category_label || '').toLowerCase().includes(q) ||
-        (s.description || '').toLowerCase().includes(q)
-      );
-    });
+    return searchStores(stores, storeSearch, selectedSection);
   }, [stores, selectedSection, storeSearch]);
 
   // Open store menu
@@ -496,6 +490,7 @@ export default function JeepLeeApp() {
 
   // Submit Cart Order (Supabase + WhatsApp)
   async function submitCartOrder() {
+    if (submittingOrder) return;
     if (cart.length === 0) {
       showToast('السلة فارغة');
       return;
@@ -1028,9 +1023,8 @@ export default function JeepLeeApp() {
   }
 
   const filteredZones = useMemo(() => {
-    const q = pricesSearch.trim().toLowerCase();
-    if (!q) return zones;
-    return zones.filter((z) => z.name.toLowerCase().includes(q));
+    if (!pricesSearch.trim()) return zones;
+    return zones.filter((z) => matchesArabicQuery(z.name, pricesSearch));
   }, [zones, pricesSearch]);
 
   return (
@@ -1110,6 +1104,20 @@ export default function JeepLeeApp() {
           </div>
         </div>
       </header>
+      <div className="container">
+        <div className="portal-quick-bar" aria-label="بوابات منصة جيب لي الموحدة">
+          <Link href="/track" className="portal-quick-chip">تتبع الطلب المباشر</Link>
+          {profile && canAccessPortal(profile.role, 'courier') && (
+            <Link href="/courier" className="portal-quick-chip">بوابة المندوب</Link>
+          )}
+          {profile && canAccessPortal(profile.role, 'store') && (
+            <Link href="/store-portal" className="portal-quick-chip">بوابة المتجر</Link>
+          )}
+          {profile && canAccessPortal(profile.role, 'admin') && (
+            <Link href="/admin" className="portal-quick-chip">لوحة الإدارة</Link>
+          )}
+        </div>
+      </div>
 
       {/* ==================== تبويب المتاجر والصفحة الرئيسية ==================== */}
       {activeTab === 'restaurants' && (

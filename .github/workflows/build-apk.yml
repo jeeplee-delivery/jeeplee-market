@@ -42,14 +42,73 @@ jobs:
             cp -r android-icons/* android/app/src/main/res/
           fi
 
-      - name: Build Debug APK
+      - name: Configure persistent signing & versionCode
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          python3 - << 'EOF'
+          import os, re, base64
+
+          gradle_path = 'android/app/build.gradle'
+          with open(gradle_path, 'r', encoding='utf-8') as f:
+              gradle = f.read()
+
+          run_num = os.environ.get('RUN_NUM', '1')
+          gradle = re.sub(r'versionCode\s+\d+', f'versionCode {run_num}', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', f'versionName "1.0.{run_num}"', gradle)
+
+          ks_b64 = os.environ.get('KEYSTORE_B64', '').strip()
+          if ks_b64:
+              with open('android/app/jeeplee-release.keystore', 'wb') as kf:
+                  kf.write(base64.b64decode(ks_b64))
+              signing_block = """
+                  signingConfigs {
+                      release {
+                          storeFile file("jeeplee-release.keystore")
+                          storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                          keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                          keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                      }
+                  }
+              """
+              gradle = gradle.replace('buildTypes {', signing_block + '\n    buildTypes {', 1)
+              gradle = re.sub(
+                  r'(release\s*\{)',
+                  r'\1\n            signingConfig signingConfigs.release',
+                  gradle,
+                  count=1
+              )
+              print("Configured persistent release signing and versionCode =", run_num)
+          else:
+              print("ANDROID_KEYSTORE_BASE64 not set; falling back to debug APK.")
+
+          with open(gradle_path, 'w', encoding='utf-8') as f:
+              f.write(gradle)
+          EOF
+
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../jeeplee-market.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../jeeplee-market.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: jeeplee-market-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: jeeplee-market.apk
