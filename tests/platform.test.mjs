@@ -127,8 +127,8 @@ test('RBAC enforces portal access and valid order status transitions', () => {
 test('Bilingual i18n handles RTL/LTR directions, labels, and currency formatting', () => {
   assert.equal(i18n.getDirection('ar'), 'rtl');
   assert.equal(i18n.getDirection('en'), 'ltr');
-  assert.equal(i18n.translateOrderStatusLocalized('on_the_way', 'ar'), 'المندوب في الطريق');
-  assert.equal(i18n.translateOrderStatusLocalized('on_the_way', 'en'), 'Courier On The Way');
+  assert.equal(i18n.translateOrderStatusLocalized('on_the_way', 'ar'), 'مع المندوب في الطريق');
+  assert.equal(i18n.translateOrderStatusLocalized('on_the_way', 'en'), 'Out for Delivery');
   assert.equal(i18n.formatCurrencyLocalized(3500, 'ar'), '3,500 ريال');
   assert.equal(i18n.formatCurrencyLocalized(3500, 'en'), '3,500 YER');
 });

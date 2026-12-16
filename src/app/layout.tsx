@@ -17,9 +17,9 @@ const cairo = Cairo({
 });
 
 export const metadata: Metadata = {
-  title: 'شركة جيب لي للتوصيل | منصة التوصيل والتجارة الموحدة في حضرموت',
+  title: 'جيب لي ماركت | كل ما تحتاجه. في مكان واحد.',
   description:
-    'منصة شركة جيب لي للتوصيل — مطاعم، بقالات، صيدليات، طرود، وخدمات مالية في سيئون والغرفة وتريس والحوطة وشبام',
+    'JEEPLEE MARKET — سوق رقمي شامل يجمع المطاعم والبقالات والأزياء والإلكترونيات والخدمات والتوصيل في سيئون والغرفة وحضرموت.',
   manifest: '/manifest.json',
   icons: {
     icon: '/icon-192.png',
@@ -32,7 +32,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
-  themeColor: '#0B0B0B',
+  themeColor: '#D90429',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

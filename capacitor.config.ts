@@ -2,14 +2,14 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.jeeplee.market',
-  appName: 'جيب لي للتوصيل',
+  appName: 'جيب لي ماركت',
   webDir: 'out',
-  backgroundColor: '#09090B',
+  backgroundColor: '#FFFFFF',
   server: { androidScheme: 'https' },
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: '#09090B',
+      backgroundColor: '#FFFFFF',
       showSpinner: false,
     },
   },

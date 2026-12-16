@@ -1042,8 +1042,8 @@ export default function JeepLeeApp() {
             <div className="jl-splash-ring" />
             <img decoding="async" src="/assets/app-icon.webp" alt="شعار جيب لي" />
           </div>
-          <div className="jl-splash-title">شركة جيب لي للتوصيل</div>
-          <div className="jl-splash-sub">JEEP LEE DELIVERY</div>
+          <div className="jl-splash-title">جيب لي ماركت</div>
+          <div className="jl-splash-sub">كل ما تحتاجه. في مكان واحد.</div>
           <div className="jl-splash-bar-track">
             <div className="jl-splash-bar-fill" />
           </div>

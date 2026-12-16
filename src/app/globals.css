@@ -2886,3 +2886,272 @@ h1, h2, h3, .section-title, .jl-compact-title {
   border-color: #D90429;
   color: #FFFFFF;
 }
+
+
+/* ============================================================================
+   JEEPLEE MARKET — PREMIUM MINIMALISM & QUIET LUXURY LIGHT DESIGN SYSTEM (v14)
+   Primary Red: #D90429 | Secondary Red: #E60000 | Ink: #0B0B0B | White: #FFFFFF
+   ============================================================================ */
+:root {
+  --primary: #D90429;
+  --primary-dark: #B00320;
+  --primary-light: #E60000;
+  --primary-soft: rgba(217, 4, 41, 0.08);
+  --dark: #0B0B0B;
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-2: #F5F6F8;
+  --border: #E8EAEE;
+  --text: #0B0B0B;
+  --muted: #52525B;
+  --glass: rgba(255, 255, 255, 0.94);
+  --glass-border: #E8EAEE;
+  --shadow-xs: 0 2px 8px rgba(11, 11, 11, 0.04);
+  --shadow: 0 8px 24px rgba(11, 11, 11, 0.06);
+  --shadow-lg: 0 16px 40px rgba(11, 11, 11, 0.09);
+}
+
+html {
+  color-scheme: light !important;
+  background-color: #FFFFFF !important;
+  overscroll-behavior: none;
+}
+
+body {
+  background-color: #FFFFFF !important;
+  color: #0B0B0B !important;
+}
+
+/* Remove heavy dark background photo overlay for crisp white commerce canvas */
+.seiyun-bg-stage {
+  display: none !important;
+}
+
+/* Splash Screen: Clean White + Red Ring */
+.jl-splash-screen {
+  background: #FFFFFF !important;
+  color: #0B0B0B !important;
+}
+.jl-splash-title {
+  color: #0B0B0B !important;
+  font-family: var(--font-cairo), var(--font-ibm-arabic), sans-serif;
+}
+.jl-splash-sub {
+  color: #D90429 !important;
+}
+
+/* Top Navbar: Signature JeepLee Red Curved Commerce Header */
+.navbar,
+header.navbar {
+  background: #D90429 !important;
+  border-bottom: none !important;
+  border-radius: 0 0 24px 24px;
+  box-shadow: 0 8px 24px rgba(217, 4, 41, 0.16) !important;
+  color: #FFFFFF !important;
+}
+.navbar .brand-text h1,
+.navbar .brand-text span,
+.navbar .brand-text p {
+  color: #FFFFFF !important;
+}
+.navbar .brand-logo-wrap {
+  background: #FFFFFF !important;
+  border: 2px solid rgba(255, 255, 255, 0.9) !important;
+}
+.navbar .btn-nav-cart,
+.navbar .btn-outline-light {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Cards, Surfaces, Modals, Bottom Sheets */
+.restaurant-card,
+.quick-bar-card,
+.plus-card,
+.custom-order-box,
+.coverage-box,
+.admin-card,
+.modal-sheet,
+.menu-item,
+.order-card,
+.acc-card,
+.sheet-box,
+.section-card {
+  background: #FFFFFF !important;
+  color: #0B0B0B !important;
+  border: 1px solid #ECEEF2 !important;
+  box-shadow: 0 4px 16px rgba(11, 11, 11, 0.04) !important;
+}
+
+.modal-header,
+.modal-body {
+  background: #FFFFFF !important;
+  color: #0B0B0B !important;
+}
+
+.restaurant-card h3,
+.restaurant-card h4,
+.menu-item h4,
+.section-title,
+.hero h1,
+.hero h2,
+.plus-title {
+  color: #0B0B0B !important;
+  font-family: var(--font-cairo), var(--font-ibm-arabic), sans-serif;
+}
+
+.restaurant-card p,
+.menu-item p,
+.plus-sub,
+.hero p {
+  color: #52525B !important;
+}
+
+/* Search & Form Controls */
+.form-control,
+.plus-input,
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="password"],
+input[type="tel"],
+input[type="number"],
+select,
+textarea {
+  background: #F5F6F8 !important;
+  color: #0B0B0B !important;
+  border: 1px solid #E2E5EB !important;
+  border-radius: 14px !important;
+}
+.form-control:focus,
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #D90429 !important;
+  background: #FFFFFF !important;
+  outline: 2px solid rgba(217, 4, 41, 0.16) !important;
+}
+
+/* Category Chips */
+.cat-chip,
+.portal-quick-chip {
+  background: #F5F6F8 !important;
+  color: #18181B !important;
+  border: 1px solid #E8EAEE !important;
+}
+.cat-chip.active,
+.cat-chip[aria-pressed="true"] {
+  background: #D90429 !important;
+  color: #FFFFFF !important;
+  border-color: #D90429 !important;
+}
+
+/* Floating Bottom Nav & Floating Cart */
+.bottom-nav,
+nav.bottom-nav {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top: 1px solid #ECEEF2 !important;
+  box-shadow: 0 -6px 24px rgba(11, 11, 11, 0.06) !important;
+}
+.bottom-nav button,
+.bottom-nav a {
+  color: #52525B !important;
+}
+.bottom-nav button.active,
+.bottom-nav button[aria-current="page"] {
+  color: #D90429 !important;
+}
+
+.floating-cart {
+  background: #D90429 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 10px 28px rgba(217, 4, 41, 0.28) !important;
+}
+
+/* Unified White/Red Portal Shell (Track / Courier / Store / Admin) */
+.portal-shell {
+  background: #F7F8FA !important;
+  color: #0B0B0B !important;
+}
+.portal-header {
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E8EAEE !important;
+}
+.portal-title {
+  color: #0B0B0B !important;
+}
+.portal-subtitle {
+  color: #52525B !important;
+}
+.portal-nav-link {
+  color: #333333 !important;
+}
+.portal-nav-link:hover {
+  background: #F5F6F8 !important;
+  color: #0B0B0B !important;
+}
+.portal-nav-link.is-active {
+  background: #D90429 !important;
+  color: #FFFFFF !important;
+}
+.portal-lang-btn,
+.portal-btn-secondary {
+  background: #F5F6F8 !important;
+  color: #0B0B0B !important;
+  border: 1px solid #E2E5EB !important;
+}
+.portal-kpi-card,
+.portal-card,
+.portal-step {
+  background: #FFFFFF !important;
+  color: #0B0B0B !important;
+  border: 1px solid #E8EAEE !important;
+  box-shadow: 0 2px 10px rgba(11, 11, 11, 0.03);
+}
+.portal-kpi-label {
+  color: #52525B !important;
+}
+.portal-kpi-value {
+  color: #0B0B0B !important;
+}
+.portal-tab {
+  background: #FFFFFF !important;
+  color: #333333 !important;
+  border: 1px solid #E2E5EB !important;
+}
+.portal-tab.is-active {
+  background: #D90429 !important;
+  color: #FFFFFF !important;
+  border-color: #D90429 !important;
+}
+.portal-input {
+  background: #F5F6F8 !important;
+  color: #0B0B0B !important;
+  border: 1px solid #E2E5EB !important;
+}
+.portal-step.is-reached {
+  border-color: #D90429 !important;
+  background: rgba(217, 4, 41, 0.06) !important;
+}
+
+/* Mobile-Native Micro-Interactions & Touch Rules */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+button:active,
+.portal-btn-primary:active,
+.portal-btn-secondary:active,
+.cat-chip:active {
+  transform: scale(0.97);
+  transition: transform 110ms ease-out;
+}
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
