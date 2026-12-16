@@ -74,7 +74,7 @@ test('filterAndSortProducts filters by availability, price range, and sorts clea
 
 test('Premium White Commerce Design System tokens are applied in globals.css', () => {
   const css = fs.readFileSync(path.resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-  assert.ok(css.includes('--primary: #D90429;'));
-  assert.ok(css.includes('--surface: #FFFFFF;'));
+  assert.ok(css.includes('--red: #D90429;'));
+  assert.ok(css.includes('--white: #FFFFFF;'));
   assert.ok(css.includes('color-scheme: light;'));
 });

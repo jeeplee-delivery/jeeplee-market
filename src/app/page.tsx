@@ -36,28 +36,29 @@ import {
 } from '@/lib/i18n';
 import { ServicesView } from '@/components/ServicesView';
 
-type BottomTab = 'home' | 'services' | 'cart' | 'orders' | 'account';
+type ActiveView = 'home' | 'services' | 'cart' | 'orders' | 'account';
 type StoreFilter = 'all' | 'open' | 'favorites';
 
-export default function JeepLeeMarketApp() {
+export default function JeepLeeMarketEditorialApp() {
   const [locale, setLocale] = useState<Locale>('ar');
-  const [activeTab, setActiveTab] = useState<BottomTab>('home');
+  const [activeView, setActiveView] = useState<ActiveView>('home');
 
-  // Core live catalog from Supabase
+  // Live catalog from Supabase
   const [sections, setSections] = useState<MarketSection[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
   const [banners, setBanners] = useState<AdBannerItem[]>(DEFAULT_AD_BANNERS);
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
 
-  // Discovery filters
+  // Discovery state
   const [selectedSection, setSelectedSection] = useState<string>('all');
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedZoneId, setSelectedZoneId] = useState<string>('');
   const [favorites, setFavorites] = useState<string[]>([]);
 
-  // Active store & product details sheet
+  // Store & Product Atelier sheets
   const [activeStore, setActiveStore] = useState<Store | null>(null);
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -78,26 +79,21 @@ export default function JeepLeeMarketApp() {
   const [checkoutGps, setCheckoutGps] = useState<{ lat: number; lng: number } | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
 
-  // User, Auth, Addresses, Orders & Plus+
+  // Auth, Profile, Addresses, Orders & Plus+
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
-
-  // Auth form
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [authName, setAuthName] = useState('');
   const [authPhone, setAuthPhone] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
-
-  // New Address form
   const [newAddrLabel, setNewAddrLabel] = useState('المنزل');
   const [newAddrText, setNewAddrText] = useState('');
 
-  // Plus+ membership
   const [plusCodeInput, setPlusCodeInput] = useState('');
   const [plusMember, setPlusMember] = useState<{
     name: string;
@@ -106,19 +102,14 @@ export default function JeepLeeMarketApp() {
     expiresAt: string;
   } | null>(null);
   const [plusChecking, setPlusChecking] = useState(false);
-
-  // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   function showToast(text: string) {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((prev) => [...prev.slice(-2), { id, text }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3200);
+    setTimeout(() => setToasts((prev) => prev.filter((item) => item.id !== id)), 3200);
   }
 
-  // Restore saved locale, cart, favorites, Plus+
   useEffect(() => {
     try {
       const savedLocale = localStorage.getItem('jeeplee_locale') as Locale | null;
@@ -146,6 +137,14 @@ export default function JeepLeeMarketApp() {
     }
   }, [cart]);
 
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const timer = setInterval(() => {
+      setSpotlightIdx((idx) => (idx + 1) % banners.length);
+    }, 5500);
+    return () => clearInterval(timer);
+  }, [banners.length]);
+
   function toggleLocale() {
     const next: Locale = locale === 'ar' ? 'en' : 'ar';
     setLocale(next);
@@ -158,7 +157,6 @@ export default function JeepLeeMarketApp() {
     }
   }
 
-  // Load initial catalog from Supabase
   useEffect(() => {
     let active = true;
     async function loadCatalog() {
@@ -169,7 +167,6 @@ export default function JeepLeeMarketApp() {
         supabase.from('stores').select('*').order('sort_order'),
         supabase.from('ad_banners').select('*').eq('is_active', true).order('sort_order'),
       ]);
-
       if (!active) return;
       if (secRes.data) setSections(secRes.data as MarketSection[]);
       if (znRes.data && znRes.data.length > 0) {
@@ -178,9 +175,7 @@ export default function JeepLeeMarketApp() {
         setSelectedZoneId((prev) => prev || list[0].id);
       }
       if (stRes.data) setStores(stRes.data as Store[]);
-      if (adRes.data && adRes.data.length > 0) {
-        setBanners(adRes.data as AdBannerItem[]);
-      }
+      if (adRes.data && adRes.data.length > 0) setBanners(adRes.data as AdBannerItem[]);
       setLoadingCatalog(false);
     }
     loadCatalog();
@@ -220,7 +215,6 @@ export default function JeepLeeMarketApp() {
     if (ordRes.data) setOrders(ordRes.data as OrderRecord[]);
   }
 
-  // Auth listener
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const user = data.session?.user;
@@ -230,7 +224,6 @@ export default function JeepLeeMarketApp() {
         loadUserData(user.id);
       }
     });
-
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const user = session?.user;
       if (user) {
@@ -248,11 +241,10 @@ export default function JeepLeeMarketApp() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // Realtime order status updates
   useEffect(() => {
     if (!userId) return;
     const channel = supabase
-      .channel(`jm-orders-${userId}`)
+      .channel(`ed-orders-${userId}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'orders', filter: `user_id=eq.${userId}` },
@@ -270,7 +262,6 @@ export default function JeepLeeMarketApp() {
     };
   }, [userId, locale]);
 
-  // Escape key closes open sheets
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -281,7 +272,6 @@ export default function JeepLeeMarketApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [variantProduct, activeStore]);
 
-  // Computed stores list
   const filteredStores = useMemo(() => {
     let list = searchStores(stores, searchQuery, selectedSection);
     if (storeFilter === 'open') list = list.filter((s) => s.is_open);
@@ -289,11 +279,14 @@ export default function JeepLeeMarketApp() {
     return list;
   }, [stores, searchQuery, selectedSection, storeFilter, favorites]);
 
+  const leadStore = filteredStores[0] || null;
+  const secondaryStores = filteredStores.slice(1);
+  const openStoresCount = useMemo(() => stores.filter((s) => s.is_open).length, [stores]);
+
   const selectedZone = useMemo(
     () => zones.find((z) => z.id === selectedZoneId) || zones[0] || null,
     [zones, selectedZoneId]
   );
-
   const deliveryFee = selectedZone ? Number(selectedZone.delivery_fee || 0) : 0;
 
   const cartTotals = useMemo(
@@ -306,7 +299,6 @@ export default function JeepLeeMarketApp() {
       }),
     [cart, deliveryFee, plusMember, checkoutPayment]
   );
-
   const totalCartQty = useMemo(() => cart.reduce((sum, i) => sum + i.qty, 0), [cart]);
 
   function toggleFavorite(storeId: string) {
@@ -356,7 +348,7 @@ export default function JeepLeeMarketApp() {
   function openProductDetail(prod: Product) {
     if (!activeStore) return;
     if (!activeStore.is_open) {
-      showToast(locale === 'ar' ? 'هذا المتجر مغلق حالياً' : 'This store is currently closed');
+      showToast(locale === 'ar' ? 'هذا المتجر مغلق حالياً' : 'Store is currently closed');
       return;
     }
     setVariantProduct(prod);
@@ -369,7 +361,7 @@ export default function JeepLeeMarketApp() {
     if (!activeStore) return;
     const guard = canAddToCart(cart, activeStore.id, false);
     if (!guard.allowed) {
-      showToast(guard.reason || 'لا يمكن خلط متاجر مختلفة في نفس السلة');
+      showToast(guard.reason || 'لا يمكن خلط منتجات من متاجر مختلفة');
       return;
     }
     const vLabel = variant ? variant.label || variant.name || '' : '';
@@ -397,44 +389,36 @@ export default function JeepLeeMarketApp() {
       ];
     });
     setVariantProduct(null);
-    showToast(locale === 'ar' ? `تمت إضافة ${prod.name} إلى السلة` : `Added ${prod.name} to cart`);
+    showToast(locale === 'ar' ? `أُضيف ${prod.name} إلى الحقيبة` : `Added ${prod.name}`);
   }
 
   function updateCartQty(key: string, delta: number) {
     setCart((prev) =>
-      prev
-        .map((item) => (item.key === key ? { ...item, qty: item.qty + delta } : item))
-        .filter((item) => item.qty > 0)
+      prev.map((i) => (i.key === key ? { ...i, qty: i.qty + delta } : i)).filter((i) => i.qty > 0)
     );
   }
 
   function captureGps() {
     if (!navigator.geolocation) {
-      showToast(locale === 'ar' ? 'المتصفح لا يدعم تحديد الموقع' : 'Geolocation unavailable');
+      showToast(locale === 'ar' ? 'المتصفح لا يدعم GPS' : 'Geolocation unavailable');
       return;
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setCheckoutGps({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        showToast(locale === 'ar' ? 'تم تحديد موقعك بدقة' : 'Location captured');
+        showToast(locale === 'ar' ? 'تم التقاط إحداثيات موقعك' : 'GPS location saved');
       },
-      () => showToast(locale === 'ar' ? 'تعذر الوصول إلى GPS' : 'Could not access GPS')
+      () => showToast(locale === 'ar' ? 'تعذر الوصول إلى الموقع' : 'GPS failed')
     );
   }
 
   async function submitCheckout(e: React.FormEvent) {
     e.preventDefault();
-    if (submittingOrder) return;
-    if (cart.length === 0) return;
-    if (!checkoutName.trim() || !checkoutPhone.trim()) {
-      showToast(locale === 'ar' ? 'يرجى إدخال الاسم ورقم الجوال' : 'Enter name and phone');
+    if (submittingOrder || cart.length === 0) return;
+    if (!checkoutName.trim() || !checkoutPhone.trim() || !selectedZone) {
+      showToast(locale === 'ar' ? 'أكمل الاسم ورقم الجوال والمنطقة' : 'Complete name, phone & zone');
       return;
     }
-    if (!selectedZone) {
-      showToast(locale === 'ar' ? 'يرجى اختيار منطقة التوصيل' : 'Select delivery zone');
-      return;
-    }
-
     setSubmittingOrder(true);
     const orderRef = `JL-${Date.now().toString().slice(-6)}`;
     try {
@@ -461,27 +445,21 @@ export default function JeepLeeMarketApp() {
         .single();
 
       if (!ordErr && ordData?.id) {
-        const itemsPayload = cart.map((item) => ({
-          order_id: ordData.id,
-          store_id: item.storeId,
-          store_name: item.storeName,
-          product_id: item.productId,
-          product_name: item.name,
-          variant_label: item.variantLabel,
-          unit_price: item.unitPrice,
-          qty: item.qty,
-          line_total: item.unitPrice * item.qty,
-        }));
-        await supabase.from('order_items').insert(itemsPayload);
+        await supabase.from('order_items').insert(
+          cart.map((item) => ({
+            order_id: ordData.id,
+            store_id: item.storeId,
+            store_name: item.storeName,
+            product_id: item.productId,
+            product_name: item.name,
+            variant_label: item.variantLabel,
+            unit_price: item.unitPrice,
+            qty: item.qty,
+            line_total: item.unitPrice * item.qty,
+          }))
+        );
         if (userId) loadUserData(userId);
       }
-
-      const paymentLabel =
-        checkoutPayment === 'plus'
-          ? '👑 رصيد جيب لي بلس+'
-          : checkoutPayment === 'deposit'
-          ? '🏦 إيداع بنكي / محفظة'
-          : '💵 كاش عند الاستلام';
 
       const itemsLines = cart
         .map(
@@ -489,24 +467,20 @@ export default function JeepLeeMarketApp() {
             `${idx + 1}. [${i.storeName}] ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''} × ${i.qty} = ${formatNumber(i.unitPrice * i.qty)} ريال`
         )
         .join('\n');
-
       const gpsLine = checkoutGps
-        ? `\n📍 رابط الموقع: https://maps.google.com/?q=${checkoutGps.lat},${checkoutGps.lng}`
+        ? `\n📍 الموقع: https://maps.google.com/?q=${checkoutGps.lat},${checkoutGps.lng}`
         : '';
 
       const msg = [
-        `🚀 *طلب جديد — جيب لي ماركت*`,
-        `🆔 رقم الطلب: *${orderRef}*`,
+        `🚀 *طلب جديد — JEEPLEE MARKET*`,
+        `🆔 المرجع: *${orderRef}*`,
         `👤 الاسم: ${checkoutName.trim()}`,
         `📱 الجوال: ${checkoutPhone.trim()}`,
         `📍 المنطقة: ${selectedZone.name} (${formatNumber(cartTotals.deliveryFee)} ريال)`,
         `🏠 العنوان: ${checkoutAddress.trim() || 'غير محدد'}${gpsLine}`,
-        `💳 الدفع: ${paymentLabel}`,
         checkoutNotes.trim() ? `📝 ملاحظات: ${checkoutNotes.trim()}` : '',
         `\n🛒 *المنتجات:*\n${itemsLines}`,
-        `\n💰 المجموع: ${formatNumber(cartTotals.subtotal)} ريال`,
-        `🛵 التوصيل: ${formatNumber(cartTotals.deliveryFee)} ريال`,
-        `✅ *الإجمالي النهائي: ${formatNumber(cartTotals.finalTotal)} ريال*`,
+        `\n✅ *الإجمالي النهائي: ${formatNumber(cartTotals.finalTotal)} ريال*`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -514,10 +488,10 @@ export default function JeepLeeMarketApp() {
       openWhatsApp(SITE_DEFAULTS.whatsappOrders, msg);
       setCart([]);
       setCheckoutNotes('');
-      setActiveTab('orders');
-      showToast(locale === 'ar' ? `تم تسجيل الطلب ${orderRef}` : `Order ${orderRef} placed`);
+      setActiveView('orders');
+      showToast(locale === 'ar' ? `تم تسجيل الطلب ${orderRef}` : `Order ${orderRef} confirmed`);
     } catch {
-      showToast(locale === 'ar' ? 'حدث خطأ أثناء إرسال الطلب' : 'Failed to place order');
+      showToast(locale === 'ar' ? 'تعذر إرسال الطلب' : 'Checkout failed');
     } finally {
       setSubmittingOrder(false);
     }
@@ -534,7 +508,6 @@ export default function JeepLeeMarketApp() {
         .select('full_name, plus_code, plus_balance, plus_expires_at')
         .ilike('plus_code', code)
         .maybeSingle();
-
       if (data) {
         const mem = {
           name: data.full_name || 'مشترك بلس',
@@ -545,10 +518,9 @@ export default function JeepLeeMarketApp() {
         setPlusMember(mem);
         setCheckoutPayment('plus');
         localStorage.setItem('jeeplee_plus_member_v2', JSON.stringify(mem));
-        showToast(locale === 'ar' ? 'تم تفعيل عضوية جيب لي بلس+ بنجاح' : 'JeepLee Plus+ activated');
+        showToast(locale === 'ar' ? 'تم تفعيل جيب لي بلس+' : 'Plus+ activated');
         return;
       }
-
       const sheetUrl =
         'https://script.google.com/macros/s/AKfycbzVDUcFNJX0bHmPUDvyyRxNWkrNpj3bsbp_G1pOmkGJq9tc9oR6dEQdAZHXDJ70IU3qqA/exec';
       const resp = await fetch(`${sheetUrl}?action=checkVip&code=${encodeURIComponent(code)}`);
@@ -564,12 +536,12 @@ export default function JeepLeeMarketApp() {
         setPlusMember(mem);
         setCheckoutPayment('plus');
         localStorage.setItem('jeeplee_plus_member_v2', JSON.stringify(mem));
-        showToast(locale === 'ar' ? 'تم تفعيل عضوية جيب لي بلس+ بنجاح' : 'JeepLee Plus+ activated');
+        showToast(locale === 'ar' ? 'تم تفعيل جيب لي بلس+' : 'Plus+ activated');
         return;
       }
-      showToast(locale === 'ar' ? 'كود الاشتراك غير صحيح' : 'Invalid Plus+ code');
+      showToast(locale === 'ar' ? 'كود غير صحيح' : 'Invalid code');
     } catch {
-      showToast(locale === 'ar' ? 'تعذر التحقق حالياً' : 'Verification failed');
+      showToast(locale === 'ar' ? 'تعذر التحقق حالياً' : 'Verification error');
     } finally {
       setPlusChecking(false);
     }
@@ -578,7 +550,7 @@ export default function JeepLeeMarketApp() {
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
     if (!isValidEmail(authEmail)) {
-      showToast(locale === 'ar' ? 'البريد الإلكتروني غير صالح' : 'Invalid email');
+      showToast(locale === 'ar' ? 'البريد غير صالح' : 'Invalid email');
       return;
     }
     const passErr = validatePassword(authPassword);
@@ -594,7 +566,7 @@ export default function JeepLeeMarketApp() {
           password: authPassword,
         });
         if (error) showToast(translateAuthError(error.message));
-        else showToast(locale === 'ar' ? 'مرحباً بعودتك' : 'Welcome back');
+        else showToast(locale === 'ar' ? 'أهلاً بك مجدداً' : 'Signed in');
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: authEmail.trim(),
@@ -609,7 +581,7 @@ export default function JeepLeeMarketApp() {
             phone: authPhone.trim() || null,
             role: 'customer',
           });
-          showToast(locale === 'ar' ? 'تم إنشاء حسابك بنجاح' : 'Account created');
+          showToast(locale === 'ar' ? 'تم إنشاء الحساب' : 'Account created');
         }
       }
     } finally {
@@ -633,62 +605,42 @@ export default function JeepLeeMarketApp() {
     }
   }
 
+  const currentBanner = banners[spotlightIdx % banners.length] || banners[0];
+  const currentBannerImg = currentBanner ? resolveBannerImage(currentBanner) : null;
+
   return (
-    <div className="jm-app">
-      {/* Toasts */}
-      <div className="jm-toast-wrap" aria-live="polite">
+    <div className="ed-shell">
+      <div className="ed-toast-stack" aria-live="polite">
         {toasts.map((item) => (
-          <div key={item.id} className="jm-toast">
+          <div key={item.id} className="ed-toast">
             {item.text}
           </div>
         ))}
       </div>
 
-      {/* Signature Red Curved Commerce Header */}
-      <header className="jm-header">
-        <div className="jm-container">
-          <div className="jm-header-top">
-            <button type="button" className="jm-brand" onClick={() => setActiveTab('home')}>
-              <span className="jm-logo-box">
-                <img src="/assets/logo-main.webp" alt="JeepLee Market" />
-              </span>
-              <div>
-                <div className="jm-brand-title">{t(locale, 'brandShort')}</div>
-                <div className="jm-location-btn">
-                  <span>{t(locale, 'tagline')}</span>
-                </div>
+      {/* 1. ARCHITECTURAL SWISS MASTHEAD */}
+      <header className="ed-masthead">
+        <div className="ed-wrap ed-masthead-inner">
+          <button type="button" className="ed-brand-mark" onClick={() => setActiveView('home')}>
+            <span className="ed-logo-frame">
+              <img src="/assets/logo-main.webp" alt="JeepLee Market" />
+            </span>
+            <div>
+              <div className="ed-wordmark">
+                <span>JEEPLEE MARKET</span>
+                <span className="ed-red-dot" aria-hidden="true" />
               </div>
-            </button>
-
-            <div className="jm-header-actions">
-              <Link href="/track" className="jm-icon-btn">
-                {locale === 'ar' ? 'تتبع' : 'Track'}
-              </Link>
-              <button type="button" className="jm-icon-btn" onClick={toggleLocale}>
-                {locale === 'ar' ? 'EN' : 'عربي'}
-              </button>
+              <div className="ed-brand-sub">
+                {locale === 'ar' ? 'سيئون · الغرفة · حضرموت' : 'Seiyun · Al-Ghurfah · Hadramout'}
+              </div>
             </div>
-          </div>
+          </button>
 
-          <div className="jm-search-wrap">
-            <div className="jm-search-input-box">
-              <input
-                type="search"
-                className="jm-search-input"
-                aria-label={t(locale, 'searchPlaceholder')}
-                placeholder={t(locale, 'searchPlaceholder')}
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  if (activeTab !== 'home') setActiveTab('home');
-                }}
-              />
-            </div>
-
+          <div className="ed-masthead-controls">
             {zones.length > 0 && (
               <select
-                aria-label={locale === 'ar' ? 'منطقة التوصيل' : 'Delivery zone'}
-                className="jm-zone-select"
+                aria-label={locale === 'ar' ? 'اختر المنطقة' : 'Select zone'}
+                className="ed-zone-pill"
                 value={selectedZone?.id || ''}
                 onChange={(e) => setSelectedZoneId(e.target.value)}
               >
@@ -699,206 +651,335 @@ export default function JeepLeeMarketApp() {
                 ))}
               </select>
             )}
+            <Link href="/track" className="ed-ghost-btn">
+              {locale === 'ar' ? 'تتبع' : 'Track'}
+            </Link>
+            <button type="button" className="ed-ghost-btn" onClick={toggleLocale}>
+              {locale === 'ar' ? 'EN' : 'عربي'}
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="jm-container">
-        {/* ==================== TAB 1: MARKETPLACE HOME ==================== */}
-        {activeTab === 'home' && (
+      <main className="ed-wrap">
+        {/* ==================== VIEW 1: EDITORIAL MARKETPLACE HOME ==================== */}
+        {activeView === 'home' && (
           <>
-            {/* Promotional Banners */}
-            <section className="jm-section" aria-label="Promotions">
-              <div className="jm-section-head">
-                <h2 className="jm-section-title">
-                  {locale === 'ar' ? 'عروض مختارة لك' : 'Special For You'}
-                </h2>
-                <span className="jm-section-meta">
-                  {selectedZone
-                    ? `${selectedZone.name} · ${formatCurrencyLocalized(deliveryFee, locale)}`
-                    : ''}
-                </span>
-              </div>
-              <div className="jm-banners-track">
-                {banners.map((b) => {
-                  const img = resolveBannerImage(b);
-                  return (
+            {/* 2. ASYMMETRIC SWISS SPLIT HERO */}
+            <section className="ed-hero">
+              <div className="ed-hero-grid">
+                <div className="ed-hero-copy">
+                  <div>
+                    <div className="ed-kicker">
+                      <span className="ed-kicker-bar" />
+                      <span>{locale === 'ar' ? 'السوق الرقمي الموحد' : 'UNIFIED DIGITAL MARKETPLACE'}</span>
+                    </div>
+                    <h1 className="ed-headline" style={{ marginTop: 12 }}>
+                      {locale === 'ar' ? (
+                        <>
+                          كل ما تحتاجه.
+                          <br />
+                          <span className="ed-headline-accent">في مكان واحد.</span>
+                        </>
+                      ) : (
+                        <>
+                          Everything you need.
+                          <br />
+                          <span className="ed-headline-accent">In one place.</span>
+                        </>
+                      )}
+                    </h1>
+                    <p className="ed-lead" style={{ marginTop: 12 }}>
+                      {locale === 'ar'
+                        ? 'اكتشف المتاجر والمطاعم والخدمات في سيئون وضواحيها بتجربة شراء مباشرة، سريعة، وواضحة الأسعار.'
+                        : 'Discover local merchants, dining, and on-demand services across Seiyun and Hadramout with transparent pricing.'}
+                    </p>
+                  </div>
+
+                  <form
+                    className="ed-search-bar"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      document.getElementById('storesDirectory')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                  >
+                    <input
+                      type="search"
+                      className="ed-search-input"
+                      aria-label={t(locale, 'searchPlaceholder')}
+                      placeholder={t(locale, 'searchPlaceholder')}
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                    <button type="submit" className="ed-search-btn">
+                      {locale === 'ar' ? 'بحث' : 'Search'}
+                    </button>
+                  </form>
+
+                  <div className="ed-metrics-strip">
+                    <div>
+                      <div className="ed-metric-val">{openStoresCount}</div>
+                      <div className="ed-metric-lbl">{locale === 'ar' ? 'متجر مفتوح الآن' : 'Open Stores'}</div>
+                    </div>
+                    <div>
+                      <div className="ed-metric-val">{zones.length}</div>
+                      <div className="ed-metric-lbl">{locale === 'ar' ? 'منطقة تغطية' : 'Delivery Zones'}</div>
+                    </div>
+                    <div>
+                      <div className="ed-metric-val" style={{ color: '#D90429' }}>
+                        {formatNumber(deliveryFee)}
+                      </div>
+                      <div className="ed-metric-lbl">
+                        {selectedZone ? `${selectedZone.name} (${t(locale, 'currency')})` : t(locale, 'currency')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Editorial Spotlight Frame */}
+                {currentBanner && (
+                  <aside className="ed-spotlight">
                     <div
-                      key={b.id}
-                      className="jm-banner-card"
+                      className="ed-spotlight-media"
                       onClick={() => {
-                        if (b.action_url?.startsWith('http')) {
-                          window.open(b.action_url, '_blank', 'noopener,noreferrer');
+                        if (currentBanner.action_url?.startsWith('http')) {
+                          window.open(currentBanner.action_url, '_blank', 'noopener,noreferrer');
                         }
                       }}
                     >
-                      {img ? (
-                        <img src={img} alt={b.title} loading="lazy" />
+                      {currentBannerImg ? (
+                        <img src={currentBannerImg} alt={currentBanner.title} />
                       ) : (
-                        <div style={{ padding: 18 }}>
-                          <strong>{b.title}</strong>
-                          <p style={{ fontSize: '0.84rem', color: '#52525B', marginTop: 4 }}>{b.description}</p>
-                        </div>
+                        <div style={{ padding: 24, color: '#FFFFFF' }}>{currentBanner.title}</div>
                       )}
                     </div>
-                  );
-                })}
+                    <div className="ed-spotlight-foot">
+                      <div>
+                        <div className="ed-spotlight-index">
+                          0{(spotlightIdx % banners.length) + 1} / 0{banners.length}
+                        </div>
+                        <div className="ed-spotlight-title">{currentBanner.title}</div>
+                      </div>
+                      <div className="ed-dot-nav">
+                        {banners.map((b, i) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            aria-label={`Slide ${i + 1}`}
+                            className={`ed-dot-btn ${i === spotlightIdx % banners.length ? 'is-active' : ''}`}
+                            onClick={() => setSpotlightIdx(i)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </aside>
+                )}
               </div>
             </section>
 
-            {/* Dynamic Service & Market Categories */}
-            <section className="jm-section" aria-label="Categories">
-              <div className="jm-section-head">
-                <h2 className="jm-section-title">{locale === 'ar' ? 'أقسام السوق' : 'Categories'}</h2>
+            {/* 3. ARCHITECTURAL BENTO DEPARTMENT INDEX */}
+            <section className="ed-section" aria-label="Departments">
+              <div className="ed-section-bar">
+                <div>
+                  <span className="ed-sec-num">01 / {locale === 'ar' ? 'الأقسام' : 'DEPARTMENTS'}</span>
+                  <h2 className="ed-sec-title">{locale === 'ar' ? 'تصفح حسب النشاط' : 'Browse by Vertical'}</h2>
+                </div>
               </div>
-              <div className="jm-cat-rail">
+
+              <div className="ed-bento-cats">
                 <button
                   type="button"
-                  className={`jm-cat-item ${selectedSection === 'all' ? 'is-active' : ''}`}
+                  className={`ed-cat-tile ${selectedSection === 'all' ? 'is-active' : ''}`}
                   onClick={() => setSelectedSection('all')}
                 >
-                  <span className="jm-cat-circle">🛍️</span>
-                  <span className="jm-cat-label">{locale === 'ar' ? 'الكل' : 'All'}</span>
+                  <div className="ed-cat-tile-top">
+                    <span>00</span>
+                    <span>{stores.length} {locale === 'ar' ? 'متجر' : 'stores'}</span>
+                  </div>
+                  <div className="ed-cat-tile-name">
+                    {locale === 'ar' ? 'جميع متاجر جيب لي ماركت' : 'All Marketplace Stores'}
+                  </div>
                 </button>
-                {sections.map((sec) => (
+
+                {sections.map((sec, idx) => (
                   <button
                     key={sec.id}
                     type="button"
-                    className={`jm-cat-item ${selectedSection === sec.id ? 'is-active' : ''}`}
+                    className={`ed-cat-tile ${selectedSection === sec.id ? 'is-active' : ''}`}
                     onClick={() => setSelectedSection(sec.id)}
                   >
-                    <span className="jm-cat-circle">{sec.icon || '🏪'}</span>
-                    <span className="jm-cat-label">{sec.name}</span>
+                    <div className="ed-cat-tile-top">
+                      <span>{String(idx + 1).padStart(2, '0')}</span>
+                      <span>{sec.icon || ''}</span>
+                    </div>
+                    <div className="ed-cat-tile-name">{sec.name}</div>
                   </button>
                 ))}
               </div>
             </section>
 
-            {/* Stores Grid */}
-            <section className="jm-section" aria-label="Stores">
-              <div className="jm-section-head">
-                <h2 className="jm-section-title">
-                  {locale === 'ar' ? 'المتاجر والمطاعم' : 'Featured Stores'}
-                </h2>
-                <span className="jm-section-meta">
-                  {filteredStores.length} {locale === 'ar' ? 'متجر' : 'stores'}
-                </span>
-              </div>
+            {/* 4. ASYMMETRIC EDITORIAL STORE DIRECTORY */}
+            <section className="ed-section" id="storesDirectory" aria-label="Stores Directory">
+              <div className="ed-section-bar">
+                <div>
+                  <span className="ed-sec-num">02 / {locale === 'ar' ? 'المتاجر' : 'MERCHANTS'}</span>
+                  <h2 className="ed-sec-title">
+                    {locale === 'ar' ? 'دليل المتاجر المختارة' : 'Curated Merchants'} ({filteredStores.length})
+                  </h2>
+                </div>
 
-              <div className="jm-pills-row">
-                <button
-                  type="button"
-                  className={`jm-pill ${storeFilter === 'all' ? 'is-active' : ''}`}
-                  onClick={() => setStoreFilter('all')}
-                >
-                  {locale === 'ar' ? 'الكل' : 'All'}
-                </button>
-                <button
-                  type="button"
-                  className={`jm-pill ${storeFilter === 'open' ? 'is-active' : ''}`}
-                  onClick={() => setStoreFilter('open')}
-                >
-                  {locale === 'ar' ? 'مفتوح الآن' : 'Open Now'}
-                </button>
-                <button
-                  type="button"
-                  className={`jm-pill ${storeFilter === 'favorites' ? 'is-active' : ''}`}
-                  onClick={() => setStoreFilter('favorites')}
-                >
-                  {locale === 'ar' ? `المفضلة (${favorites.length})` : `Favorites (${favorites.length})`}
-                </button>
+                <div className="ed-filter-strip">
+                  <button
+                    type="button"
+                    className={`ed-filter-chip ${storeFilter === 'all' ? 'is-active' : ''}`}
+                    onClick={() => setStoreFilter('all')}
+                  >
+                    {locale === 'ar' ? 'الكل' : 'All'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`ed-filter-chip ${storeFilter === 'open' ? 'is-active' : ''}`}
+                    onClick={() => setStoreFilter('open')}
+                  >
+                    {locale === 'ar' ? 'مفتوح الآن' : 'Open Now'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`ed-filter-chip ${storeFilter === 'favorites' ? 'is-active' : ''}`}
+                    onClick={() => setStoreFilter('favorites')}
+                  >
+                    {locale === 'ar' ? `المفضلة (${favorites.length})` : `Saved (${favorites.length})`}
+                  </button>
+                </div>
               </div>
 
               {loadingCatalog ? (
-                <div className="jm-card">{t(locale, 'loading')}</div>
+                <div className="ed-card">{t(locale, 'loading')}</div>
               ) : filteredStores.length === 0 ? (
-                <div className="jm-card">
-                  {locale === 'ar'
-                    ? 'لا توجد متاجر مطابقة لبحثك حالياً.'
-                    : 'No stores match your current filter.'}
+                <div className="ed-card">
+                  {locale === 'ar' ? 'لا توجد متاجر مطابقة لبحثك حالياً.' : 'No matching stores found.'}
                 </div>
               ) : (
-                <div className="jm-stores-grid">
-                  {filteredStores.map((store) => {
-                    const isFav = favorites.includes(store.id);
-                    return (
-                      <article key={store.id} className="jm-store-card">
-                        <div className="jm-store-top">
-                          <img
-                            src={resolveStoreLogo(store)}
-                            alt={store.name}
-                            className="jm-store-logo"
-                            loading="lazy"
-                          />
-                          <div className="jm-store-info">
-                            <h3 className="jm-store-name">{store.name}</h3>
-                            <div className="jm-store-cat">{store.category_label}</div>
-                            <div className="jm-store-meta">
-                              <span
-                                className={`jm-badge ${store.is_open ? 'jm-badge-open' : 'jm-badge-closed'}`}
-                              >
-                                {store.is_open ? t(locale, 'openNow') : t(locale, 'closedNow')}
-                              </span>
-                              {store.delivery_time && (
-                                <span className="jm-badge jm-badge-muted">{store.delivery_time}</span>
-                              )}
+                <>
+                  {/* Feature Lead Store (Asymmetric Split Card) */}
+                  {leadStore && (
+                    <article className="ed-feature-store">
+                      <div className="ed-feature-visual">
+                        <img src={resolveStoreLogo(leadStore)} alt={leadStore.name} />
+                      </div>
+                      <div className="ed-feature-body">
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <span className={`ed-status-tag ${leadStore.is_open ? 'ed-status-open' : 'ed-status-closed'}`}>
+                              {leadStore.is_open ? t(locale, 'openNow') : t(locale, 'closedNow')}
+                            </span>
+                            <button
+                              type="button"
+                              className="ed-ghost-btn"
+                              onClick={() => toggleFavorite(leadStore.id)}
+                            >
+                              {favorites.includes(leadStore.id) ? '♥' : '♡'}
+                            </button>
+                          </div>
+                          <h3 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: 10 }}>{leadStore.name}</h3>
+                          <p style={{ fontSize: '0.88rem', color: '#71717A', marginTop: 4 }}>
+                            {leadStore.category_label} {leadStore.delivery_time ? `· ${leadStore.delivery_time}` : ''}
+                          </p>
+                          {leadStore.description && (
+                            <p style={{ fontSize: '0.88rem', color: '#3A3A3C', marginTop: 10 }}>
+                              {leadStore.description}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className={leadStore.is_open ? 'ed-btn-red' : 'ed-btn-ink'}
+                          onClick={() => openStore(leadStore)}
+                        >
+                          {locale === 'ar' ? 'استكشف المتجر والمنتجات ←' : 'Explore Store & Menu →'}
+                        </button>
+                      </div>
+                    </article>
+                  )}
+
+                  {/* Secondary Editorial Grid */}
+                  <div className="ed-stores-grid">
+                    {secondaryStores.map((store, idx) => {
+                      const isFav = favorites.includes(store.id);
+                      return (
+                        <article key={store.id} className="ed-store-tile">
+                          <div>
+                            <div className="ed-store-head">
+                              <img
+                                src={resolveStoreLogo(store)}
+                                alt={store.name}
+                                className="ed-store-thumb"
+                                loading="lazy"
+                              />
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span className={`ed-status-tag ${store.is_open ? 'ed-status-open' : 'ed-status-closed'}`}>
+                                  {store.is_open ? t(locale, 'openNow') : t(locale, 'closedNow')}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label="Favorite"
+                                  className="ed-ghost-btn"
+                                  style={{ width: 32, height: 32, padding: 0 }}
+                                  onClick={() => toggleFavorite(store.id)}
+                                >
+                                  {isFav ? '♥' : '♡'}
+                                </button>
+                              </div>
                             </div>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#71717A', marginTop: 12 }}>
+                              {String(idx + 2).padStart(2, '0')} · {store.category_label}
+                            </div>
+                            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: 2 }}>{store.name}</h3>
+                            {store.delivery_time && (
+                              <div style={{ fontSize: '0.78rem', color: '#71717A', marginTop: 4 }}>
+                                {store.delivery_time}
+                              </div>
+                            )}
                           </div>
                           <button
                             type="button"
-                            aria-label="Favorite"
-                            className={`jm-fav-btn ${isFav ? 'is-fav' : ''}`}
-                            onClick={() => toggleFavorite(store.id)}
+                            className={store.is_open ? 'ed-btn-ink' : 'ed-btn-outline'}
+                            onClick={() => openStore(store)}
                           >
-                            {isFav ? '♥' : '♡'}
+                            {locale === 'ar' ? 'فتح المتجر' : 'Open Store'}
                           </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          className={`jm-store-cta ${store.is_open ? 'is-open' : ''}`}
-                          onClick={() => openStore(store)}
-                        >
-                          {store.is_open
-                            ? locale === 'ar' ? 'تصفح المنتجات والطلب' : 'Browse & Order'
-                            : locale === 'ar' ? 'عرض القائمة (مغلق حالياً)' : 'View Menu (Closed)'}
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </section>
 
-            {/* Quiet Luxury JeepLee Plus+ Card */}
-            <section className="jm-section" id="jeepleePlusSection">
-              <div className="jm-plus-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div>
-                    <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>
-                      {locale === 'ar' ? 'عضوية جيب لي بلس+' : 'JeepLee Plus+ Membership'}
-                    </h3>
-                    <p style={{ fontSize: '0.82rem', color: '#6B7280' }}>
-                      {locale === 'ar'
-                        ? 'فعّل كود اشتراكك للاستفادة من رصيدك وخصومات التوصيل'
-                        : 'Activate your Plus+ code to use your balance and delivery perks'}
-                    </p>
-                  </div>
-                  <span className="jm-badge jm-badge-closed">PLUS+</span>
+            {/* 5. QUIET LUXURY BLACK BAND — JEEPLEE PLUS+ */}
+            <section className="ed-section" style={{ borderBottom: 'none' }} id="jeepleePlusSection">
+              <div className="ed-plus-band">
+                <div>
+                  <span className="ed-sec-num">03 / MEMBERSHIP</span>
+                  <h3>{locale === 'ar' ? 'عضوية جيب لي بلس+' : 'JeepLee Plus+ Membership'}</h3>
+                  <p>
+                    {locale === 'ar'
+                      ? 'فعّل كود اشتراكك لاستخدام رصيدك المباشر وخصومات التوصيل على جميع طلبات السوق.'
+                      : 'Activate your Plus+ code to apply balance and priority delivery perks.'}
+                  </p>
                 </div>
 
                 {plusMember ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <div>
                       <strong>{plusMember.name}</strong> ({plusMember.code})
-                      <div style={{ fontSize: '0.85rem', color: '#D90429', fontWeight: 800 }}>
-                        {locale === 'ar' ? 'الرصيد:' : 'Balance:'}{' '}
+                      <div style={{ color: '#FF6B81', fontWeight: 800, marginTop: 4 }}>
                         {formatCurrencyLocalized(plusMember.balance, locale)}
                       </div>
                     </div>
                     <button
                       type="button"
-                      className="jm-btn-secondary"
+                      className="ed-ghost-btn"
                       onClick={() => {
                         setPlusMember(null);
                         localStorage.removeItem('jeeplee_plus_member_v2');
@@ -909,15 +990,15 @@ export default function JeepLeeMarketApp() {
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={verifyPlusCode} className="jm-plus-row">
+                  <form onSubmit={verifyPlusCode} style={{ display: 'flex', gap: 8 }}>
                     <input
-                      className="jm-input"
-                      style={{ flex: '1 1 180px' }}
-                      placeholder={locale === 'ar' ? 'أدخل كود جيب لي بلس+' : 'Enter Plus+ code'}
+                      className="ed-input"
+                      style={{ background: '#FFFFFF' }}
+                      placeholder={locale === 'ar' ? 'أدخل كود بلس+' : 'Enter Plus+ code'}
                       value={plusCodeInput}
                       onChange={(e) => setPlusCodeInput(e.target.value)}
                     />
-                    <button type="submit" className="jm-btn-primary" style={{ width: 'auto' }} disabled={plusChecking}>
+                    <button type="submit" className="ed-btn-red" style={{ width: 'auto', whiteSpace: 'nowrap' }} disabled={plusChecking}>
                       {plusChecking ? '...' : locale === 'ar' ? 'تفعيل' : 'Activate'}
                     </button>
                   </form>
@@ -927,8 +1008,8 @@ export default function JeepLeeMarketApp() {
           </>
         )}
 
-        {/* ==================== TAB 2: SERVICES & CONCIERGE ==================== */}
-        {activeTab === 'services' && (
+        {/* ==================== VIEW 2: SERVICES ==================== */}
+        {activeView === 'services' && (
           <ServicesView
             locale={locale}
             userId={userId}
@@ -942,81 +1023,84 @@ export default function JeepLeeMarketApp() {
           />
         )}
 
-        {/* ==================== TAB 3: CART & CHECKOUT ==================== */}
-        {activeTab === 'cart' && (
-          <section className="jm-section">
-            <div className="jm-section-head">
-              <h2 className="jm-section-title">{locale === 'ar' ? 'سلة التسوق وإتمام الطلب' : 'Cart & Checkout'}</h2>
+        {/* ==================== VIEW 3: CART & CHECKOUT ==================== */}
+        {activeView === 'cart' && (
+          <section className="ed-section" style={{ borderBottom: 'none' }}>
+            <div className="ed-section-bar">
+              <div>
+                <span className="ed-sec-num">CHECKOUT</span>
+                <h2 className="ed-sec-title">{locale === 'ar' ? 'حقيبة التسوق وإتمام الطلب' : 'Bag & Checkout'}</h2>
+              </div>
               {cart.length > 0 && (
-                <button type="button" className="jm-btn-secondary" onClick={() => setCart([])}>
-                  {locale === 'ar' ? 'إفراغ السلة' : 'Clear Cart'}
+                <button type="button" className="ed-btn-outline" onClick={() => setCart([])}>
+                  {locale === 'ar' ? 'إفراغ الحقيبة' : 'Clear Bag'}
                 </button>
               )}
             </div>
 
             {cart.length === 0 ? (
-              <div className="jm-card" style={{ textAlign: 'center', padding: 28 }}>
-                <p style={{ color: '#6B7280', marginBottom: 14 }}>
-                  {locale === 'ar' ? 'سلتك فارغة حالياً. ابدأ باكتشاف المتاجر والمنتجات.' : 'Your cart is empty.'}
+              <div className="ed-card" style={{ textAlign: 'center', padding: 36 }}>
+                <p style={{ color: '#71717A', marginBottom: 16 }}>
+                  {locale === 'ar' ? 'حقيبة التسوق فارغة حالياً.' : 'Your bag is currently empty.'}
                 </p>
-                <button type="button" className="jm-btn-primary" onClick={() => setActiveTab('home')}>
-                  {locale === 'ar' ? 'تصفح السوق' : 'Browse Market'}
+                <button type="button" className="ed-btn-red" style={{ maxWidth: 260 }} onClick={() => setActiveView('home')}>
+                  {locale === 'ar' ? 'استكشاف السوق' : 'Explore Marketplace'}
                 </button>
               </div>
             ) : (
-              <>
-                <div className="jm-card">
+              <div className="ed-hero-grid">
+                <div className="ed-card">
                   {cart.map((item) => (
-                    <div key={item.key} className="jm-product-row">
+                    <div
+                      key={item.key}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '12px 0',
+                        borderBottom: '1px solid #E5E5E5',
+                        gap: 10,
+                      }}
+                    >
                       <div>
                         <strong>{item.name}</strong>
-                        <div style={{ fontSize: '0.78rem', color: '#6B7280' }}>
+                        <div style={{ fontSize: '0.78rem', color: '#71717A' }}>
                           {item.storeName} {item.variantLabel ? `· ${item.variantLabel}` : ''}
                         </div>
-                        <div className="jm-product-price">
-                          {formatCurrencyLocalized(item.unitPrice * item.qty, locale)}
-                        </div>
+                        <div className="ed-prod-price">{formatCurrencyLocalized(item.unitPrice * item.qty, locale)}</div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <button type="button" className="jm-btn-secondary" onClick={() => updateCartQty(item.key, -1)}>
+                        <button type="button" className="ed-btn-outline" onClick={() => updateCartQty(item.key, -1)}>
                           -
                         </button>
                         <strong>{item.qty}</strong>
-                        <button type="button" className="jm-btn-secondary" onClick={() => updateCartQty(item.key, 1)}>
+                        <button type="button" className="ed-btn-outline" onClick={() => updateCartQty(item.key, 1)}>
                           +
                         </button>
                       </div>
                     </div>
                   ))}
-
-                  <div style={{ borderTop: '1px solid #E8EAEE', paddingTop: 12, marginTop: 10, display: 'grid', gap: 6, fontSize: '0.9rem' }}>
+                  <div style={{ marginTop: 14, display: 'grid', gap: 6, fontSize: '0.9rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{locale === 'ar' ? 'المجموع الفرعي' : 'Subtotal'}</span>
+                      <span>{locale === 'ar' ? 'المجموع' : 'Subtotal'}</span>
                       <strong>{formatCurrencyLocalized(cartTotals.subtotal, locale)}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{locale === 'ar' ? 'رسوم التوصيل' : 'Delivery Fee'}</span>
+                      <span>{locale === 'ar' ? 'التوصيل' : 'Delivery'}</span>
                       <strong>{formatCurrencyLocalized(cartTotals.deliveryFee, locale)}</strong>
                     </div>
-                    {cartTotals.plusUsed > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
-                        <span>{locale === 'ar' ? 'خصم رصيد بلس+' : 'Plus+ Balance'}</span>
-                        <strong>-{formatCurrencyLocalized(cartTotals.plusUsed, locale)}</strong>
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.05rem', color: '#D90429', fontWeight: 800 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.08rem', color: '#D90429', fontWeight: 800 }}>
                       <span>{locale === 'ar' ? 'الإجمالي النهائي' : 'Total'}</span>
                       <span>{formatCurrencyLocalized(cartTotals.finalTotal, locale)}</span>
                     </div>
                   </div>
                 </div>
 
-                <form onSubmit={submitCheckout} className="jm-card" style={{ display: 'grid', gap: 10 }}>
-                  <h3 style={{ fontSize: '0.98rem' }}>{locale === 'ar' ? 'بيانات التوصيل والدفع' : 'Delivery & Payment'}</h3>
-
+                <form onSubmit={submitCheckout} className="ed-card" style={{ display: 'grid', gap: 10 }}>
+                  <h3 style={{ fontSize: '1rem' }}>{locale === 'ar' ? 'تأكيد التوصيل والدفع' : 'Delivery & Payment'}</h3>
                   {addresses.length > 0 && (
                     <select
-                      className="jm-select"
+                      className="ed-input"
                       defaultValue=""
                       onChange={(e) => {
                         const found = addresses.find((a) => a.id === e.target.value);
@@ -1026,7 +1110,7 @@ export default function JeepLeeMarketApp() {
                         }
                       }}
                     >
-                      <option value="">{locale === 'ar' ? 'اختر من عناوينك المحفوظة' : 'Select saved address'}</option>
+                      <option value="">{locale === 'ar' ? 'اختر عنواناً محفوظاً' : 'Saved address'}</option>
                       {addresses.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.label}: {a.address_text}
@@ -1034,116 +1118,71 @@ export default function JeepLeeMarketApp() {
                       ))}
                     </select>
                   )}
-
-                  <input
-                    className="jm-input"
-                    placeholder={locale === 'ar' ? 'الاسم الكامل' : 'Full name'}
-                    value={checkoutName}
-                    onChange={(e) => setCheckoutName(e.target.value)}
-                    required
-                  />
-                  <input
-                    className="jm-input"
-                    type="tel"
-                    placeholder={locale === 'ar' ? 'رقم الجوال' : 'Phone'}
-                    value={checkoutPhone}
-                    onChange={(e) => setCheckoutPhone(e.target.value)}
-                    required
-                  />
-                  <select
-                    className="jm-select"
-                    value={selectedZone?.id || ''}
-                    onChange={(e) => setSelectedZoneId(e.target.value)}
-                    required
-                  >
+                  <input className="ed-input" placeholder={locale === 'ar' ? 'الاسم الكامل' : 'Full name'} value={checkoutName} onChange={(e) => setCheckoutName(e.target.value)} required />
+                  <input className="ed-input" type="tel" placeholder={locale === 'ar' ? 'رقم الجوال' : 'Phone'} value={checkoutPhone} onChange={(e) => setCheckoutPhone(e.target.value)} required />
+                  <select className="ed-input" value={selectedZone?.id || ''} onChange={(e) => setSelectedZoneId(e.target.value)} required>
                     {zones.map((z) => (
                       <option key={z.id} value={z.id}>
                         {z.name} — {formatCurrencyLocalized(z.delivery_fee, locale)}
                       </option>
                     ))}
                   </select>
-
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      className="jm-input"
-                      placeholder={locale === 'ar' ? 'العنوان التفصيلي وأقرب معلم' : 'Address & landmark'}
-                      value={checkoutAddress}
-                      onChange={(e) => setCheckoutAddress(e.target.value)}
-                    />
-                    <button type="button" className="jm-btn-secondary" onClick={captureGps}>
-                      GPS
-                    </button>
+                    <input className="ed-input" placeholder={locale === 'ar' ? 'العنوان وأقرب معلم' : 'Address'} value={checkoutAddress} onChange={(e) => setCheckoutAddress(e.target.value)} />
+                    <button type="button" className="ed-btn-outline" onClick={captureGps}>GPS</button>
                   </div>
-
-                  <select
-                    className="jm-select"
-                    value={checkoutPayment}
-                    onChange={(e) => setCheckoutPayment(e.target.value as 'cash' | 'deposit' | 'plus')}
-                  >
+                  <select className="ed-input" value={checkoutPayment} onChange={(e) => setCheckoutPayment(e.target.value as 'cash' | 'deposit' | 'plus')}>
                     <option value="cash">{locale === 'ar' ? 'كاش عند الاستلام' : 'Cash on Delivery'}</option>
-                    <option value="deposit">{locale === 'ar' ? 'إيداع بنكي / محفظة إلكترونية' : 'Bank / Wallet Transfer'}</option>
-                    {plusMember && (
-                      <option value="plus">{locale === 'ar' ? 'رصيد جيب لي بلس+' : 'JeepLee Plus+ Balance'}</option>
-                    )}
+                    <option value="deposit">{locale === 'ar' ? 'إيداع بنكي / محفظة' : 'Bank / Wallet Transfer'}</option>
+                    {plusMember && <option value="plus">{locale === 'ar' ? 'رصيد جيب لي بلس+' : 'Plus+ Balance'}</option>}
                   </select>
-
-                  <textarea
-                    className="jm-textarea"
-                    rows={2}
-                    placeholder={locale === 'ar' ? 'ملاحظات للمتجر أو المندوب (اختياري)' : 'Order notes (optional)'}
-                    value={checkoutNotes}
-                    onChange={(e) => setCheckoutNotes(e.target.value)}
-                  />
-
-                  <button type="submit" className="jm-btn-primary" disabled={submittingOrder}>
-                    {submittingOrder
-                      ? locale === 'ar' ? 'جاري تأكيد الطلب...' : 'Confirming...'
-                      : locale === 'ar' ? 'تأكيد وإرسال الطلب الآن' : 'Confirm Order'}
+                  <textarea className="ed-input" rows={2} placeholder={locale === 'ar' ? 'ملاحظات (اختياري)' : 'Notes'} value={checkoutNotes} onChange={(e) => setCheckoutNotes(e.target.value)} />
+                  <button type="submit" className="ed-btn-red" disabled={submittingOrder}>
+                    {submittingOrder ? '...' : locale === 'ar' ? 'تأكيد وإرسال الطلب' : 'Confirm Order'}
                   </button>
                 </form>
-              </>
+              </div>
             )}
           </section>
         )}
 
-        {/* ==================== TAB 4: ORDERS & LIVE TRACKING ==================== */}
-        {activeTab === 'orders' && (
-          <section className="jm-section">
-            <div className="jm-section-head">
-              <h2 className="jm-section-title">{locale === 'ar' ? 'طلباتي وتتبع التوصيل' : 'My Orders'}</h2>
-              <Link href="/track" className="jm-section-meta" style={{ textDecoration: 'none' }}>
-                {locale === 'ar' ? 'تتبع برقم الطلب ←' : 'Track by Ref →'}
+        {/* ==================== VIEW 4: ORDERS ==================== */}
+        {activeView === 'orders' && (
+          <section className="ed-section" style={{ borderBottom: 'none' }}>
+            <div className="ed-section-bar">
+              <div>
+                <span className="ed-sec-num">LIVE ORDERS</span>
+                <h2 className="ed-sec-title">{locale === 'ar' ? 'سجل الطلبات والتتبع' : 'Orders & Tracking'}</h2>
+              </div>
+              <Link href="/track" className="ed-ghost-btn">
+                {locale === 'ar' ? 'صفحة التتبع المباشر ←' : 'Live Tracker →'}
               </Link>
             </div>
-
             {!userId ? (
-              <div className="jm-card">
-                <p style={{ color: '#6B7280', marginBottom: 12 }}>
-                  {locale === 'ar' ? 'سجّل الدخول لمشاهدة سجل طلباتك والتحديثات المباشرة.' : 'Sign in to view your orders.'}
+              <div className="ed-card">
+                <p style={{ color: '#71717A', marginBottom: 12 }}>
+                  {locale === 'ar' ? 'سجّل الدخول لعرض طلباتك وتحديثاتها الفورية.' : 'Sign in to view your orders.'}
                 </p>
-                <button type="button" className="jm-btn-primary" onClick={() => setActiveTab('account')}>
+                <button type="button" className="ed-btn-ink" style={{ maxWidth: 220 }} onClick={() => setActiveView('account')}>
                   {locale === 'ar' ? 'تسجيل الدخول' : 'Sign In'}
                 </button>
               </div>
             ) : orders.length === 0 ? (
-              <div className="jm-card">{t(locale, 'noData')}</div>
+              <div className="ed-card">{t(locale, 'noData')}</div>
             ) : (
               orders.map((ord) => (
-                <article key={ord.id} className="jm-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <strong>{ord.order_ref}</strong>
-                    <span className={`jm-badge ${ord.status === 'delivered' ? 'jm-badge-open' : 'jm-badge-closed'}`}>
+                <article key={ord.id} className="ed-card" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <strong>{ord.order_ref}</strong> — {ord.zone_name}
+                    <div style={{ fontSize: '0.82rem', color: '#71717A', marginTop: 4 }}>{ord.address_text || '-'}</div>
+                  </div>
+                  <div style={{ textAlign: 'end' }}>
+                    <span className={`ed-status-tag ${ord.status === 'delivered' ? 'ed-status-open' : 'ed-status-closed'}`}>
                       {translateOrderStatusLocalized(ord.status, locale)}
                     </span>
-                  </div>
-                  <div style={{ fontSize: '0.84rem', color: '#6B7280', marginTop: 6 }}>
-                    {ord.zone_name} · {ord.address_text || '-'}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-                    <strong style={{ color: '#D90429' }}>{formatCurrencyLocalized(ord.total, locale)}</strong>
-                    <Link href="/track" className="jm-btn-secondary" style={{ textDecoration: 'none' }}>
-                      {locale === 'ar' ? 'التتبع المباشر' : 'Live Track'}
-                    </Link>
+                    <div className="ed-prod-price" style={{ marginTop: 6 }}>
+                      {formatCurrencyLocalized(ord.total, locale)}
+                    </div>
                   </div>
                 </article>
               ))
@@ -1151,336 +1190,223 @@ export default function JeepLeeMarketApp() {
           </section>
         )}
 
-        {/* ==================== TAB 5: ACCOUNT & PORTALS ==================== */}
-        {activeTab === 'account' && (
-          <section className="jm-section">
-            <h2 className="jm-section-title" style={{ marginBottom: 12 }}>
-              {locale === 'ar' ? 'حسابي' : 'My Account'}
-            </h2>
+        {/* ==================== VIEW 5: ACCOUNT & PORTALS ==================== */}
+        {activeView === 'account' && (
+          <section className="ed-section" style={{ borderBottom: 'none' }}>
+            <div className="ed-section-bar">
+              <div>
+                <span className="ed-sec-num">ACCOUNT</span>
+                <h2 className="ed-sec-title">{locale === 'ar' ? 'الحساب والعناوين والبوابات' : 'Account & Portals'}</h2>
+              </div>
+            </div>
 
             {!userId ? (
-              <form onSubmit={handleAuth} className="jm-card" style={{ display: 'grid', gap: 10 }}>
-                <div className="jm-pills-row">
-                  <button
-                    type="button"
-                    className={`jm-pill ${authMode === 'login' ? 'is-active' : ''}`}
-                    onClick={() => setAuthMode('login')}
-                  >
-                    {locale === 'ar' ? 'تسجيل الدخول' : 'Sign In'}
+              <form onSubmit={handleAuth} className="ed-card" style={{ display: 'grid', gap: 10, maxWidth: 480 }}>
+                <div className="ed-filter-strip">
+                  <button type="button" className={`ed-filter-chip ${authMode === 'login' ? 'is-active' : ''}`} onClick={() => setAuthMode('login')}>
+                    {locale === 'ar' ? 'دخول' : 'Sign In'}
                   </button>
-                  <button
-                    type="button"
-                    className={`jm-pill ${authMode === 'signup' ? 'is-active' : ''}`}
-                    onClick={() => setAuthMode('signup')}
-                  >
-                    {locale === 'ar' ? 'إنشاء حساب جديد' : 'Create Account'}
+                  <button type="button" className={`ed-filter-chip ${authMode === 'signup' ? 'is-active' : ''}`} onClick={() => setAuthMode('signup')}>
+                    {locale === 'ar' ? 'حساب جديد' : 'Register'}
                   </button>
                 </div>
-
                 {authMode === 'signup' && (
                   <>
-                    <input
-                      className="jm-input"
-                      placeholder={locale === 'ar' ? 'الاسم الكامل' : 'Full name'}
-                      value={authName}
-                      onChange={(e) => setAuthName(e.target.value)}
-                      required
-                    />
-                    <input
-                      className="jm-input"
-                      type="tel"
-                      placeholder={locale === 'ar' ? 'رقم الجوال' : 'Phone'}
-                      value={authPhone}
-                      onChange={(e) => setAuthPhone(e.target.value)}
-                    />
+                    <input className="ed-input" placeholder={locale === 'ar' ? 'الاسم الكامل' : 'Full name'} value={authName} onChange={(e) => setAuthName(e.target.value)} required />
+                    <input className="ed-input" type="tel" placeholder={locale === 'ar' ? 'رقم الجوال' : 'Phone'} value={authPhone} onChange={(e) => setAuthPhone(e.target.value)} />
                   </>
                 )}
-
-                <input
-                  className="jm-input"
-                  type="email"
-                  placeholder={locale === 'ar' ? 'البريد الإلكتروني' : 'Email'}
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  required
-                />
-                <input
-                  className="jm-input"
-                  type="password"
-                  placeholder={locale === 'ar' ? 'كلمة المرور' : 'Password'}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  required
-                />
-                <button type="submit" className="jm-btn-primary" disabled={authBusy}>
-                  {authBusy
-                    ? '...'
-                    : authMode === 'login'
-                    ? locale === 'ar' ? 'دخول' : 'Sign In'
-                    : locale === 'ar' ? 'إنشاء الحساب' : 'Sign Up'}
+                <input className="ed-input" type="email" placeholder={locale === 'ar' ? 'البريد الإلكتروني' : 'Email'} value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} required />
+                <input className="ed-input" type="password" placeholder={locale === 'ar' ? 'كلمة المرور' : 'Password'} value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} required />
+                <button type="submit" className="ed-btn-red" disabled={authBusy}>
+                  {authBusy ? '...' : authMode === 'login' ? (locale === 'ar' ? 'تسجيل الدخول' : 'Sign In') : (locale === 'ar' ? 'إنشاء حساب' : 'Create Account')}
                 </button>
               </form>
             ) : (
-              <>
-                <div className="jm-card">
+              <div className="ed-hero-grid">
+                <div className="ed-card">
                   <strong>{profile?.full_name || 'عميل جيب لي'}</strong>
-                  <div style={{ fontSize: '0.84rem', color: '#6B7280', marginTop: 4 }}>
+                  <div style={{ fontSize: '0.84rem', color: '#71717A', marginTop: 4 }}>
                     {userEmail} · {profile?.phone || '-'}
                   </div>
-
-                  {/* Role-Based Portals */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-                    <Link href="/track" className="jm-btn-secondary" style={{ textDecoration: 'none' }}>
-                      {t(locale, 'trackOrder')}
-                    </Link>
+                    <Link href="/track" className="ed-ghost-btn">{t(locale, 'trackOrder')}</Link>
                     {profile && canAccessPortal(profile.role, 'courier') && (
-                      <Link href="/courier" className="jm-btn-secondary" style={{ textDecoration: 'none' }}>
-                        {t(locale, 'courierPortal')}
-                      </Link>
+                      <Link href="/courier" className="ed-ghost-btn">{t(locale, 'courierPortal')}</Link>
                     )}
                     {profile && canAccessPortal(profile.role, 'store') && (
-                      <Link href="/store-portal" className="jm-btn-secondary" style={{ textDecoration: 'none' }}>
-                        {t(locale, 'storePortal')}
-                      </Link>
+                      <Link href="/store-portal" className="ed-ghost-btn">{t(locale, 'storePortal')}</Link>
                     )}
                     {profile && canAccessPortal(profile.role, 'admin') && (
-                      <Link href="/admin" className="jm-btn-secondary" style={{ textDecoration: 'none' }}>
-                        {t(locale, 'adminPortal')}
-                      </Link>
+                      <Link href="/admin" className="ed-ghost-btn">{t(locale, 'adminPortal')}</Link>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    className="ed-btn-outline"
+                    style={{ marginTop: 16, color: '#D90429', width: '100%' }}
+                    onClick={async () => {
+                      await supabase.auth.signOut();
+                      showToast(locale === 'ar' ? 'تم تسجيل الخروج' : 'Signed out');
+                    }}
+                  >
+                    {locale === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
+                  </button>
                 </div>
 
-                {/* Saved Addresses */}
-                <div className="jm-card">
-                  <h3 style={{ fontSize: '0.95rem', marginBottom: 10 }}>
-                    {locale === 'ar' ? 'عناويني المحفوظة' : 'Saved Addresses'}
+                <div className="ed-card">
+                  <h3 style={{ fontSize: '0.96rem', marginBottom: 10 }}>
+                    {locale === 'ar' ? 'العناوين المحفوظة' : 'Saved Addresses'}
                   </h3>
                   {addresses.map((addr) => (
-                    <div
-                      key={addr.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '8px 0',
-                        borderBottom: '1px solid #ECEEF2',
-                      }}
-                    >
-                      <span>
-                        <strong>{addr.label}:</strong> {addr.address_text}
-                      </span>
+                    <div key={addr.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #E5E5E5' }}>
+                      <span><strong>{addr.label}:</strong> {addr.address_text}</span>
                       <button
                         type="button"
-                        className="jm-btn-secondary"
+                        className="ed-ghost-btn"
                         onClick={async () => {
                           await supabase.from('addresses').delete().eq('id', addr.id);
                           loadUserData(userId);
                         }}
                       >
-                        {locale === 'ar' ? 'حذف' : 'Delete'}
+                        ✕
                       </button>
                     </div>
                   ))}
                   <form onSubmit={saveNewAddress} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
-                    <input
-                      className="jm-input"
-                      placeholder={locale === 'ar' ? 'تسمية العنوان (المنزل / العمل)' : 'Label'}
-                      value={newAddrLabel}
-                      onChange={(e) => setNewAddrLabel(e.target.value)}
-                    />
-                    <input
-                      className="jm-input"
-                      placeholder={locale === 'ar' ? 'تفاصيل العنوان وأقرب معلم' : 'Address details'}
-                      value={newAddrText}
-                      onChange={(e) => setNewAddrText(e.target.value)}
-                      required
-                    />
-                    <button type="submit" className="jm-btn-primary">
-                      {locale === 'ar' ? '+ حفظ عنوان جديد' : '+ Save Address'}
-                    </button>
+                    <input className="ed-input" placeholder={locale === 'ar' ? 'التسمية (المنزل/العمل)' : 'Label'} value={newAddrLabel} onChange={(e) => setNewAddrLabel(e.target.value)} />
+                    <input className="ed-input" placeholder={locale === 'ar' ? 'العنوان التفصيلي' : 'Address'} value={newAddrText} onChange={(e) => setNewAddrText(e.target.value)} required />
+                    <button type="submit" className="ed-btn-ink">{locale === 'ar' ? '+ حفظ العنوان' : '+ Save Address'}</button>
                   </form>
                 </div>
-
-                <button
-                  type="button"
-                  className="jm-btn-secondary"
-                  style={{ width: '100%', color: '#D90429' }}
-                  onClick={async () => {
-                    await supabase.auth.signOut();
-                    showToast(locale === 'ar' ? 'تم تسجيل الخروج' : 'Signed out');
-                  }}
-                >
-                  {locale === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
-                </button>
-              </>
+              </div>
             )}
           </section>
         )}
       </main>
 
-      {/* ==================== STORE MENU BOTTOM SHEET ==================== */}
+      {/* ==================== STORE ATELIER DRAWER ==================== */}
       {activeStore && (
-        <div className="jm-overlay" role="dialog" aria-modal="true" onClick={() => setActiveStore(null)}>
-          <div className="jm-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="jm-sheet-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img
-                  src={resolveStoreLogo(activeStore)}
-                  alt={activeStore.name}
-                  style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover', border: '1px solid #E8EAEE' }}
-                />
+        <div className="ed-overlay" role="dialog" aria-modal="true" onClick={() => setActiveStore(null)}>
+          <div className="ed-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="ed-sheet-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <img src={resolveStoreLogo(activeStore)} alt={activeStore.name} className="ed-store-thumb" />
                 <div>
-                  <h2 style={{ fontSize: '1rem', fontWeight: 800 }}>{activeStore.name}</h2>
-                  <span className={`jm-badge ${activeStore.is_open ? 'jm-badge-open' : 'jm-badge-closed'}`}>
+                  <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{activeStore.name}</h2>
+                  <span className={`ed-status-tag ${activeStore.is_open ? 'ed-status-open' : 'ed-status-closed'}`}>
                     {activeStore.is_open ? t(locale, 'openNow') : t(locale, 'closedNow')}
                   </span>
                 </div>
               </div>
-              <button type="button" className="jm-btn-secondary" onClick={() => setActiveStore(null)}>
-                ✕
-              </button>
+              <button type="button" className="ed-ghost-btn" onClick={() => setActiveStore(null)}>✕</button>
             </div>
-
-            <div className="jm-sheet-body">
+            <div className="ed-sheet-body">
               <input
                 type="search"
-                className="jm-input"
+                className="ed-input"
                 style={{ marginBottom: 12 }}
-                placeholder={locale === 'ar' ? 'ابحث داخل المتجر...' : 'Search inside store...'}
+                placeholder={locale === 'ar' ? 'ابحث في منتجات المتجر...' : 'Search products...'}
                 value={inStoreSearch}
                 onChange={(e) => setInStoreSearch(e.target.value)}
               />
-
-              <div className="jm-pills-row">
+              <div className="ed-filter-strip" style={{ marginBottom: 14 }}>
                 {productCategories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
-                    className={`jm-pill ${menuCategory === cat ? 'is-active' : ''}`}
+                    className={`ed-filter-chip ${menuCategory === cat ? 'is-active' : ''}`}
                     onClick={() => setMenuCategory(cat)}
                   >
                     {cat}
                   </button>
                 ))}
               </div>
-
               {loadingProducts ? (
                 <p>{t(locale, 'loading')}</p>
               ) : visibleProducts.length === 0 ? (
-                <p style={{ color: '#6B7280' }}>{t(locale, 'noData')}</p>
+                <p style={{ color: '#71717A' }}>{t(locale, 'noData')}</p>
               ) : (
-                visibleProducts.map((prod) => {
-                  const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
-                  return (
-                    <div key={prod.id} className="jm-product-row">
-                      <div style={{ flex: 1 }}>
-                        <strong style={{ fontSize: '0.94rem' }}>{prod.name}</strong>
-                        {prod.description && (
-                          <p style={{ fontSize: '0.78rem', color: '#6B7280', marginTop: 2 }}>{prod.description}</p>
-                        )}
-                        <div className="jm-product-price">
-                          {hasVariants
-                            ? `${locale === 'ar' ? 'ابتداءً من' : 'From'} ${formatCurrencyLocalized(
-                                Math.min(...prod.variants.map((v) => Number(v.price))),
-                                locale
-                              )}`
-                            : formatCurrencyLocalized(Number(prod.discount_price || prod.price), locale)}
+                <div className="ed-products-grid">
+                  {visibleProducts.map((prod) => {
+                    const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
+                    return (
+                      <div key={prod.id} className="ed-prod-card">
+                        <div>
+                          <strong style={{ fontSize: '0.96rem' }}>{prod.name}</strong>
+                          {prod.description && (
+                            <p style={{ fontSize: '0.78rem', color: '#71717A', marginTop: 4 }}>{prod.description}</p>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <span className="ed-prod-price">
+                            {hasVariants
+                              ? `${locale === 'ar' ? 'من' : 'From'} ${formatCurrencyLocalized(
+                                  Math.min(...prod.variants.map((v) => Number(v.price))),
+                                  locale
+                                )}`
+                              : formatCurrencyLocalized(Number(prod.discount_price || prod.price), locale)}
+                          </span>
+                          <button
+                            type="button"
+                            className="ed-btn-red"
+                            style={{ width: 'auto', padding: '7px 14px' }}
+                            onClick={() =>
+                              hasVariants ? openProductDetail(prod) : addItemToCart(prod, undefined, 1)
+                            }
+                          >
+                            {locale === 'ar' ? '+ أضف' : '+ Add'}
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="jm-add-btn"
-                        aria-label={`Add ${prod.name}`}
-                        onClick={() =>
-                          hasVariants ? openProductDetail(prod) : addItemToCart(prod, undefined, 1)
-                        }
-                      >
-                        +
-                      </button>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* ==================== PRODUCT DETAILS / VARIANT SHEET ==================== */}
+      {/* ==================== PRODUCT VARIANT ATELIER ==================== */}
       {variantProduct && (
-        <div className="jm-overlay" role="dialog" aria-modal="true" onClick={() => setVariantProduct(null)}>
-          <div className="jm-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="jm-sheet-head">
-              <h2 style={{ fontSize: '1rem', fontWeight: 800 }}>{variantProduct.name}</h2>
-              <button type="button" className="jm-btn-secondary" onClick={() => setVariantProduct(null)}>
-                ✕
-              </button>
+        <div className="ed-overlay" role="dialog" aria-modal="true" onClick={() => setVariantProduct(null)}>
+          <div className="ed-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="ed-sheet-head">
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 800 }}>{variantProduct.name}</h2>
+              <button type="button" className="ed-ghost-btn" onClick={() => setVariantProduct(null)}>✕</button>
             </div>
-            <div className="jm-sheet-body" style={{ display: 'grid', gap: 14 }}>
-              {variantProduct.description && (
-                <p style={{ fontSize: '0.86rem', color: '#52525B' }}>{variantProduct.description}</p>
-              )}
-
-              <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: 8 }}>
-                  {locale === 'ar' ? 'اختر الحجم / الخيار' : 'Select Option'}
-                </div>
-                <div className="jm-pills-row">
-                  {variantProduct.variants.map((v, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`jm-pill ${selectedVariantIdx === idx ? 'is-active' : ''}`}
-                      onClick={() => setSelectedVariantIdx(idx)}
-                    >
-                      {v.label || v.name} — {formatCurrencyLocalized(v.price, locale)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <input
-                className="jm-input"
-                placeholder={locale === 'ar' ? 'ملاحظات خاصة على المنتج (اختياري)' : 'Special instructions'}
-                value={productNote}
-                onChange={(e) => setProductNote(e.target.value)}
-              />
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 700 }}>{locale === 'ar' ? 'الكمية' : 'Quantity'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="ed-sheet-body" style={{ display: 'grid', gap: 14 }}>
+              {variantProduct.description && <p style={{ fontSize: '0.86rem', color: '#3A3A3C' }}>{variantProduct.description}</p>}
+              <div className="ed-filter-strip">
+                {variantProduct.variants.map((v, idx) => (
                   <button
+                    key={idx}
                     type="button"
-                    className="jm-btn-secondary"
-                    onClick={() => setProductQty((q) => Math.max(1, q - 1))}
+                    className={`ed-filter-chip ${selectedVariantIdx === idx ? 'is-active' : ''}`}
+                    onClick={() => setSelectedVariantIdx(idx)}
                   >
-                    -
+                    {v.label || v.name} — {formatCurrencyLocalized(v.price, locale)}
                   </button>
+                ))}
+              </div>
+              <input className="ed-input" placeholder={locale === 'ar' ? 'ملاحظات خاصة (اختياري)' : 'Notes'} value={productNote} onChange={(e) => setProductNote(e.target.value)} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>{locale === 'ar' ? 'الكمية' : 'Qty'}</strong>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <button type="button" className="ed-btn-outline" onClick={() => setProductQty((q) => Math.max(1, q - 1))}>-</button>
                   <strong>{productQty}</strong>
-                  <button
-                    type="button"
-                    className="jm-btn-secondary"
-                    onClick={() => setProductQty((q) => q + 1)}
-                  >
-                    +
-                  </button>
+                  <button type="button" className="ed-btn-outline" onClick={() => setProductQty((q) => q + 1)}>+</button>
                 </div>
               </div>
-
               <button
                 type="button"
-                className="jm-btn-primary"
+                className="ed-btn-red"
                 onClick={() =>
-                  addItemToCart(
-                    variantProduct,
-                    variantProduct.variants[selectedVariantIdx],
-                    productQty,
-                    productNote.trim()
-                  )
+                  addItemToCart(variantProduct, variantProduct.variants[selectedVariantIdx], productQty, productNote.trim())
                 }
               >
-                {locale === 'ar' ? 'أضف إلى السلة' : 'Add to Cart'} ·{' '}
+                {locale === 'ar' ? 'إضافة إلى الحقيبة' : 'Add to Bag'} ·{' '}
                 {formatCurrencyLocalized(
                   Number(variantProduct.variants[selectedVariantIdx]?.price || variantProduct.price) * productQty,
                   locale
@@ -1491,60 +1417,30 @@ export default function JeepLeeMarketApp() {
         </div>
       )}
 
-      {/* ==================== FLOATING CART BAR ==================== */}
-      {totalCartQty > 0 && activeTab !== 'cart' && (
-        <button type="button" className="jm-floating-cart" onClick={() => setActiveTab('cart')}>
-          <span>
-            🛒 {totalCartQty} {locale === 'ar' ? 'منتج في السلة' : 'items in cart'}
-          </span>
-          <span>{formatCurrencyLocalized(cartTotals.subtotal, locale)}</span>
-        </button>
-      )}
-
-      {/* ==================== BOTTOM NAVIGATION ==================== */}
-      <nav className="jm-bottom-nav" aria-label="Bottom Navigation">
-        <button
-          type="button"
-          className={`jm-nav-btn ${activeTab === 'home' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('home')}
-        >
-          <span>🏠</span>
-          <span>{t(locale, 'home')}</span>
-        </button>
-        <button
-          type="button"
-          className={`jm-nav-btn ${activeTab === 'services' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('services')}
-        >
-          <span>📦</span>
-          <span>{locale === 'ar' ? 'الخدمات' : 'Services'}</span>
-        </button>
-        <button
-          type="button"
-          className={`jm-nav-btn ${activeTab === 'cart' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('cart')}
-        >
-          {totalCartQty > 0 && <span className="jm-nav-badge">{totalCartQty}</span>}
-          <span>🛒</span>
-          <span>{locale === 'ar' ? 'السلة' : 'Cart'}</span>
-        </button>
-        <button
-          type="button"
-          className={`jm-nav-btn ${activeTab === 'orders' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('orders')}
-        >
-          <span>🧾</span>
-          <span>{t(locale, 'orders')}</span>
-        </button>
-        <button
-          type="button"
-          className={`jm-nav-btn ${activeTab === 'account' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('account')}
-        >
-          <span>👤</span>
-          <span>{t(locale, 'account')}</span>
-        </button>
-      </nav>
+      {/* ==================== 6. FLOATING LUXURY BLACK PILL DOCK ==================== */}
+      <div className="ed-dock-wrap">
+        <nav className="ed-dock" aria-label="Primary Navigation">
+          <button type="button" className={`ed-dock-btn ${activeView === 'home' ? 'is-active' : ''}`} onClick={() => setActiveView('home')}>
+            {locale === 'ar' ? 'السوق' : 'Market'}
+          </button>
+          <button type="button" className={`ed-dock-btn ${activeView === 'services' ? 'is-active' : ''}`} onClick={() => setActiveView('services')}>
+            {locale === 'ar' ? 'الخدمات' : 'Services'}
+          </button>
+          <button type="button" className={`ed-dock-btn ${activeView === 'orders' ? 'is-active' : ''}`} onClick={() => setActiveView('orders')}>
+            {locale === 'ar' ? 'طلباتي' : 'Orders'}
+          </button>
+          <button type="button" className={`ed-dock-btn ${activeView === 'account' ? 'is-active' : ''}`} onClick={() => setActiveView('account')}>
+            {locale === 'ar' ? 'حسابي' : 'Account'}
+          </button>
+          <button
+            type="button"
+            className={`ed-dock-btn ${totalCartQty > 0 ? 'ed-dock-cart' : activeView === 'cart' ? 'is-active' : ''}`}
+            onClick={() => setActiveView('cart')}
+          >
+            {locale === 'ar' ? 'الحقيبة' : 'Bag'} {totalCartQty > 0 ? `(${totalCartQty})` : ''}
+          </button>
+        </nav>
+      </div>
     </div>
   );
 }
